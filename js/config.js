@@ -3,7 +3,7 @@
 export const VERSAO = '4.0';
 
 export const URL_GAS =
-  'https://script.google.com/macros/s/AKfycbw5X7niF5ceeVaBJ_B6YUgG7USYC-JyCSHoBrvj5RAXD2vowxGUBq2BTggNx9raY-H2/exec';
+  'https://script.google.com/macros/s/AKfycbxkSHZrHz4_X7lnn91nVkxc2lXToChUK1gqcXvaW_4wdV8bXWlGhfrZxDaVx83r2HI9/exec';
 
 export const ENVIO = {
   itensPorLote: 50,
