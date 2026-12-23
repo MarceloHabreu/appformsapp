@@ -185,14 +185,17 @@ export function ajustarTeclado(editando = editandoAgora) {
 
 function escreverNoCampo(texto) {
   const campo = campoAtivo;
-  const fim = campo.value.length;
-  // Sem foco (depois de escolher o depósito, por exemplo), escreve no final.
-  const focado = document.activeElement === campo;
-  let de = focado ? campo.selectionStart : fim;
-  const ate = focado ? campo.selectionEnd : fim;
+  if (document.activeElement !== campo) {
+    // Sem foco (depois de fechar uma janela ou trocar o depósito): continua do final.
+    // O foco vem antes de escrever, porque focar o código seleciona tudo e a
+    // próxima tecla apagaria o que acabou de ser digitado.
+    campo.focus({ preventScroll: true });
+    campo.setSelectionRange(campo.value.length, campo.value.length);
+  }
+  let de = campo.selectionStart;
+  const ate = campo.selectionEnd;
   if (texto === '' && de === ate) de = Math.max(0, de - 1);
   campo.setRangeText(texto, de, ate, 'end');
-  if (!focado) campo.focus({ preventScroll: true });
   campo.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
