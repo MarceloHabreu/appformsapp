@@ -1,0 +1,37 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+# Site estático, sem etapa de build: a raiz do repositório é publicada como está.
+[build]
+  publish = "."
+  command = ""
+
+# O código do Apps Script fica no repositório, mas não é servido pelo site.
+[[redirects]]
+  from = "/gas/*"
+  to = "/index.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/README.md"
+  to = "/index.html"
+  status = 404
+  force = true
+
+# Endereço digitado errado volta para o app.
+[[redirects]]
+  from = "/*"
+  to = "/"
+  status = 302
+
+# Os arquivos não têm hash no nome, então o navegador sempre confere se há versão nova
+# (resposta 304 quando nada mudou). Isso evita misturar HTML novo com JS antigo.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    Content-Security-Policy = "default-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"

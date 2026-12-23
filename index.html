@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#0b2a4a">
+  <meta name="description" content="Contagem de estoque pelo celular, com envio para a planilha.">
+  <meta name="robots" content="noindex">
+  <title>FormsApp - Contagem</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b2a4a'/%3E%3Cpath d='M8 9v14M13 9v14M18 9v14M23 9v14M5 20 27 12' stroke='%23ffc61a' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body data-tela="contar">
+  <svg hidden>
+    <symbol id="i-lupa" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-lixo" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-fechar" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-apagar" viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5"/></symbol>
+  </svg>
+
+  <header class="topo">
+    <nav class="abas" aria-label="Telas">
+      <button type="button" class="aba" data-ir="contar" aria-current="page">Contar</button>
+      <button type="button" class="aba" data-ir="itens">Itens <span id="totalItens" class="aba-total">0</span></button>
+    </nav>
+    <button type="button" id="btnMenu" class="btn-icone btn-topo" aria-label="Abrir menu"><svg><use href="#i-menu"/></svg></button>
+  </header>
+
+  <main>
+    <section id="telaContar" class="tela" aria-label="Contar">
+      <h1 class="so-leitor">FormsApp - Contagem</h1>
+      <div class="rolagem">
+        <div id="avisoEdicao" class="aviso-edicao" hidden>
+          <span>Alterando um item da lista</span>
+          <button type="button" id="btnCancelarEdicao" class="btn-texto">Cancelar</button>
+        </div>
+
+        <form id="formContagem" autocomplete="off" novalidate>
+          <div class="campo">
+            <label for="deposito">Depósito</label>
+            <select id="deposito"></select>
+          </div>
+
+          <div class="campo">
+            <label for="codigo">Código do produto</label>
+            <div class="linha-codigo">
+              <input id="codigo" type="text" inputmode="none" enterkeyhint="next" autocapitalize="off" spellcheck="false" aria-describedby="descricao">
+              <button type="button" id="btnPesquisar" class="btn-icone btn-pesquisar" aria-label="Pesquisar produto"><svg><use href="#i-lupa"/></svg></button>
+            </div>
+            <p id="descricao" class="descricao" aria-live="polite"></p>
+          </div>
+
+          <div class="campo">
+            <label for="contagem">Contagem</label>
+            <input id="contagem" type="text" inputmode="none" enterkeyhint="done" autocapitalize="off" spellcheck="false" placeholder="52p+1k+3+0.2" aria-describedby="dicaContagem">
+            <p id="dicaContagem" class="descricao" aria-live="polite"></p>
+          </div>
+          <button type="submit" class="so-leitor" tabindex="-1">Confirmar</button>
+        </form>
+
+        <button type="button" id="ultimoItem" class="ultimo" hidden></button>
+      </div>
+
+      <div id="teclado" class="teclado" role="group" aria-label="Teclado da contagem">
+        <button type="button" data-tecla="7">7</button>
+        <button type="button" data-tecla="8">8</button>
+        <button type="button" data-tecla="9">9</button>
+        <button type="button" data-tecla="p" class="tecla-op">p</button>
+        <button type="button" data-tecla="4">4</button>
+        <button type="button" data-tecla="5">5</button>
+        <button type="button" data-tecla="6">6</button>
+        <button type="button" data-tecla="+" class="tecla-op">+</button>
+        <button type="button" data-tecla="1">1</button>
+        <button type="button" data-tecla="2">2</button>
+        <button type="button" data-tecla="3">3</button>
+        <button type="button" data-tecla="k" class="tecla-op">k</button>
+        <button type="button" data-tecla="0." class="tecla-op">0.</button>
+        <button type="button" data-tecla="0">0</button>
+        <button type="button" data-acao="apagar" aria-label="Apagar"><svg><use href="#i-apagar"/></svg></button>
+        <button type="button" data-acao="confirmar" id="teclaConfirmar" class="tecla-confirmar">Próximo</button>
+      </div>
+    </section>
+
+    <section id="telaItens" class="tela" aria-label="Itens contados">
+      <div class="rolagem">
+        <div id="painelEnvio" class="painel-envio" role="status" hidden></div>
+        <p id="resumo" class="resumo"></p>
+        <ul id="lista" class="lista"></ul>
+      </div>
+      <div class="barra-envio">
+        <button type="button" id="btnLimparEnviados" class="btn btn-secundario" hidden>Limpar enviados</button>
+        <button type="button" id="btnEnviar" class="btn btn-principal" disabled>Enviar contagem</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="dlgPesquisa" class="dlg dlg-alto" aria-labelledby="tituloPesquisa">
+    <div class="dlg-topo">
+      <h2 id="tituloPesquisa">Pesquisar produto</h2>
+      <button type="button" class="btn-icone" data-fechar aria-label="Fechar"><svg><use href="#i-fechar"/></svg></button>
+    </div>
+    <input id="termo" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nome ou código" aria-label="Nome ou código do produto">
+    <p id="resumoPesquisa" class="resumo" aria-live="polite"></p>
+    <ul id="resultados" class="resultados"></ul>
+  </dialog>
+
+  <dialog id="dlgMenu" class="dlg" aria-labelledby="tituloMenu">
+    <div class="dlg-topo">
+      <h2 id="tituloMenu">Menu</h2>
+      <button type="button" class="btn-icone" data-fechar aria-label="Fechar"><svg><use href="#i-fechar"/></svg></button>
+    </div>
+    <button type="button" id="btnAtualizar" class="opcao"><strong>Atualizar produtos</strong><span id="infoProdutos"></span></button>
+    <button type="button" id="btnBackup" class="opcao"><strong>Baixar backup</strong><span>Salva em .txt os itens ainda não enviados</span></button>
+    <button type="button" id="btnRestaurar" class="opcao"><strong>Restaurar backup</strong><span>Traz de volta os itens de um arquivo .txt</span></button>
+    <button type="button" id="btnApagarTudo" class="opcao opcao-perigo"><strong>Apagar tudo</strong><span>Remove todos os itens deste aparelho</span></button>
+    <p class="versao">FormsApp - Contagem <span id="versao"></span></p>
+    <input id="arquivoBackup" type="file" accept=".txt,text/plain" hidden>
+  </dialog>
+
+  <dialog id="dlgConfirmar" class="dlg" aria-labelledby="tituloConfirmar">
+    <div class="dlg-topo">
+      <h2 id="tituloConfirmar"></h2>
+      <button type="button" class="btn-icone" data-fechar aria-label="Fechar"><svg><use href="#i-fechar"/></svg></button>
+    </div>
+    <div id="textoConfirmar" class="dlg-texto"></div>
+    <label id="opcaoConfirmar" class="marcar" hidden><input type="checkbox"><span></span></label>
+    <div class="dlg-acoes">
+      <button type="button" class="btn btn-secundario" data-fechar id="btnNao"></button>
+      <button type="button" class="btn" id="btnSim"></button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" popover="manual">
+    <span id="toastTexto" role="status"></span>
+    <button type="button" id="toastAcao" class="btn-texto" hidden></button>
+  </div>
+
+  <noscript>Este app precisa de JavaScript ativado.</noscript>
+</body>
+</html>

@@ -1,0 +1,411 @@
+// Tela: tudo que lê ou altera o HTML. Não conhece regras de negócio nem envio.
+
+import { DEPOSITOS, VERSAO } from './config.js';
+import { separarLinha, resumir, semConfirmacao } from './count-engine.js';
+import { buscarProduto, pesquisarProdutos, totalProdutos, dataAtualizacao } from './products.js';
+
+const $ = (id) => document.getElementById(id);
+export const el = {
+  deposito: $('deposito'),
+  codigo: $('codigo'),
+  contagem: $('contagem'),
+  form: $('formContagem'),
+  lista: $('lista'),
+};
+
+const NOMES_DEPOSITO = new Map(DEPOSITOS);
+const NOMES_STATUS = { pendente: 'Pendente', enviando: 'Enviando', enviado: 'Enviado', erro: 'Erro' };
+const LIMITE_PESQUISA = 60;
+
+/** Cria um elemento. Textos entram sempre como texto, nunca como HTML. */
+function criar(tag, props = {}, ...filhos) {
+  const no = Object.assign(document.createElement(tag), props);
+  no.append(...filhos);
+  return no;
+}
+
+export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+export const vibrar = (ms) => navigator.vibrate?.(ms);
+
+// ---------- Telas ----------
+
+export function irPara(tela) {
+  document.body.dataset.tela = tela;
+  for (const aba of document.querySelectorAll('.aba')) {
+    if (aba.dataset.ir === tela) aba.setAttribute('aria-current', 'page');
+    else aba.removeAttribute('aria-current');
+  }
+}
+
+// ---------- Mensagens rápidas ----------
+
+const toast = $('toast');
+let relogioToast;
+
+export function avisar(texto, { erro = false, acao = '', aoAcionar = null, ms = erro ? 5000 : 2600 } = {}) {
+  clearTimeout(relogioToast);
+  esconderToast();
+  $('toastTexto').textContent = texto;
+  toast.classList.toggle('erro', erro);
+  const botao = $('toastAcao');
+  botao.hidden = !acao;
+  botao.textContent = acao;
+  botao.onclick = () => { esconderToast(); aoAcionar?.(); };
+  // popover fica acima das janelas abertas; navegadores antigos usam a classe
+  if (toast.showPopover) toast.showPopover();
+  else toast.classList.add('aberto');
+  if (erro) vibrar(60);
+  relogioToast = setTimeout(esconderToast, ms);
+}
+
+toast.addEventListener('click', esconderToast);
+
+function esconderToast() {
+  if (!toast.hidePopover) toast.classList.remove('aberto');
+  else if (toast.matches(':popover-open')) toast.hidePopover();
+}
+
+// ---------- Janelas (ESC, clique fora e botão fechar) ----------
+
+for (const dlg of document.querySelectorAll('dialog')) {
+  let apertouFora = false;
+  const fora = (e) => {
+    if (e.target !== dlg) return false;
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  // Só fecha se o toque começou e terminou fora: arrastar o dedo não fecha sem querer.
+  dlg.addEventListener('pointerdown', (e) => { apertouFora = fora(e); });
+  dlg.addEventListener('click', (e) => {
+    if ((apertouFora && fora(e)) || e.target.closest('[data-fechar]')) dlg.close();
+  });
+}
+
+/**
+ * Pergunta ao operador. Resolve com null (fechou/cancelou) ou { marcado }.
+ * linhas: textos dos parágrafos; detalhes: textos em lista.
+ */
+export function confirmar({ titulo, linhas = [], detalhes = [], sim, nao = 'Cancelar', perigo = false, opcao = '' }) {
+  esconderToast();
+  const dlg = $('dlgConfirmar');
+  $('tituloConfirmar').textContent = titulo;
+  $('textoConfirmar').replaceChildren(
+    ...linhas.map((t) => criar('p', { textContent: t })),
+    ...(detalhes.length ? [criar('ul', {}, ...detalhes.map((t) => criar('li', { textContent: t })))] : []),
+  );
+  const caixa = $('opcaoConfirmar');
+  caixa.hidden = !opcao;
+  caixa.querySelector('span').textContent = opcao;
+  caixa.querySelector('input').checked = false;
+  $('btnNao').textContent = nao;
+  const botaoSim = $('btnSim');
+  botaoSim.textContent = sim;
+  botaoSim.className = `btn ${perigo ? 'btn-perigo' : 'btn-principal'}`;
+
+  return new Promise((resolver) => {
+    let resposta = null;
+    botaoSim.onclick = () => {
+      resposta = { marcado: caixa.querySelector('input').checked };
+      dlg.close();
+    };
+    dlg.addEventListener('close', () => resolver(resposta), { once: true });
+    dlg.showModal();
+  });
+}
+
+// ---------- Formulário ----------
+
+export function montarDepositos(selecionado) {
+  el.deposito.replaceChildren(...DEPOSITOS.map(([valor, nome]) => new Option(nome, valor)));
+  if (NOMES_DEPOSITO.has(selecionado)) el.deposito.value = selecionado;
+}
+
+export function mostrarDescricao(texto = '', tipo = '') {
+  const p = $('descricao');
+  p.textContent = texto;
+  p.className = `descricao ${tipo}`;
+}
+
+export function mostrarDica(texto = '', tipo = '') {
+  const p = $('dicaContagem');
+  p.textContent = texto;
+  p.className = `descricao ${tipo}`;
+}
+
+export function marcarInvalido(campo, invalido) {
+  campo.classList.toggle('invalido', invalido);
+  campo.setAttribute('aria-invalid', String(invalido));
+}
+
+export function limparFormulario() {
+  el.codigo.value = '';
+  el.contagem.value = '';
+  mostrarDescricao();
+  mostrarDica();
+  marcarInvalido(el.codigo, false);
+  marcarInvalido(el.contagem, false);
+}
+
+export function mostrarEdicao(ativa) {
+  $('avisoEdicao').hidden = !ativa;
+}
+
+export function mostrarUltimo(item, aoTocar) {
+  const botao = $('ultimoItem');
+  botao.hidden = !item;
+  if (!item) return;
+  const { codigo, contagem, hora } = separarLinha(item.linha);
+  botao.replaceChildren(
+    'Último: ',
+    criar('b', { textContent: `${codigo} = ${contagem}` }),
+    ` às ${hora.slice(0, 5)}. Toque para corrigir.`,
+  );
+  botao.onclick = () => aoTocar(item.id);
+}
+
+// ---------- Teclado fixo ----------
+
+let campoAtivo = el.codigo;
+export const campoEmUso = () => campoAtivo;
+
+export function focar(campo) {
+  campoAtivo = campo;
+  campo.focus({ preventScroll: true });
+  campo.closest('.campo').scrollIntoView({ block: 'nearest' }); // telas baixas
+  ajustarTeclado();
+}
+
+let editandoAgora = false;
+export function ajustarTeclado(editando = editandoAgora) {
+  editandoAgora = editando;
+  const noCodigo = campoAtivo === el.codigo;
+  for (const tecla of document.querySelectorAll('.tecla-op')) tecla.disabled = noCodigo;
+  $('teclaConfirmar').textContent = noCodigo ? 'Próximo' : editando ? 'Salvar' : 'Adicionar';
+}
+
+function escreverNoCampo(texto) {
+  const campo = campoAtivo;
+  const fim = campo.value.length;
+  // Sem foco (depois de escolher o depósito, por exemplo), escreve no final.
+  const focado = document.activeElement === campo;
+  let de = focado ? campo.selectionStart : fim;
+  const ate = focado ? campo.selectionEnd : fim;
+  if (texto === '' && de === ate) de = Math.max(0, de - 1);
+  campo.setRangeText(texto, de, ate, 'end');
+  if (!focado) campo.focus({ preventScroll: true });
+  campo.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+export function ligarTeclado(aoConfirmar) {
+  const teclado = $('teclado');
+  // Mantém o foco (e o cursor) no campo enquanto as teclas são tocadas.
+  teclado.addEventListener('pointerdown', (e) => e.preventDefault());
+  teclado.addEventListener('mousedown', (e) => e.preventDefault());
+  teclado.addEventListener('click', (e) => {
+    const botao = e.target.closest('button');
+    if (!botao || botao.disabled) return;
+    vibrar(8);
+    if (botao.dataset.tecla) escreverNoCampo(botao.dataset.tecla);
+    else if (botao.dataset.acao === 'apagar') escreverNoCampo('');
+    else aoConfirmar();
+  });
+  for (const campo of [el.codigo, el.contagem]) {
+    campo.addEventListener('focus', () => { campoAtivo = campo; ajustarTeclado(); });
+  }
+}
+
+// ---------- Pesquisa de produtos ----------
+
+export function ligarPesquisa(aoEscolher) {
+  const dlg = $('dlgPesquisa');
+  const termo = $('termo');
+
+  const desenhar = () => {
+    const { total, lista } = pesquisarProdutos(termo.value, LIMITE_PESQUISA);
+    $('resumoPesquisa').textContent = !totalProdutos()
+      ? 'A lista de produtos está vazia. Use Atualizar produtos no menu.'
+      : total > lista.length
+        ? `Mostrando ${lista.length} de ${total}. Digite mais para refinar.`
+        : plural(total, 'produto encontrado', 'produtos encontrados');
+    $('resultados').replaceChildren(
+      ...lista.map((p) => {
+        const botao = criar('button', { type: 'button' }, criar('b', { textContent: p.codigo }), p.descricao);
+        botao.dataset.codigo = p.codigo;
+        return criar('li', {}, botao);
+      }),
+    );
+  };
+
+  $('btnPesquisar').addEventListener('click', () => {
+    termo.value = '';
+    desenhar();
+    dlg.showModal();
+    termo.focus();
+  });
+  termo.addEventListener('input', desenhar);
+  termo.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const botoes = $('resultados').querySelectorAll('button');
+    if (botoes.length === 1) botoes[0].click();
+    else termo.blur(); // recolhe o teclado do celular para mostrar os resultados
+  });
+  $('resultados').addEventListener('click', (e) => {
+    const botao = e.target.closest('button');
+    if (!botao) return;
+    dlg.close();
+    aoEscolher(botao.dataset.codigo);
+  });
+}
+
+// ---------- Menu ----------
+
+export function mostrarInfoProdutos(texto) {
+  const data = dataAtualizacao();
+  $('infoProdutos').textContent =
+    texto ??
+    (totalProdutos()
+      ? `${plural(totalProdutos(), 'produto', 'produtos')}, atualizados em ${new Date(data).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`
+      : 'Nenhum produto neste aparelho ainda');
+}
+
+export function ligarMenu(acoes) {
+  const dlg = $('dlgMenu');
+  $('versao').textContent = VERSAO;
+  $('btnMenu').addEventListener('click', () => { mostrarInfoProdutos(); dlg.showModal(); });
+  $('btnAtualizar').addEventListener('click', acoes.atualizar);
+  for (const [id, acao] of [['btnBackup', acoes.backup], ['btnApagarTudo', acoes.apagarTudo]]) {
+    $(id).addEventListener('click', () => { dlg.close(); acao(); });
+  }
+  const arquivo = $('arquivoBackup');
+  $('btnRestaurar').addEventListener('click', () => arquivo.click());
+  arquivo.addEventListener('change', () => {
+    const escolhido = arquivo.files[0];
+    arquivo.value = ''; // permite escolher o mesmo arquivo de novo
+    dlg.close();
+    if (escolhido) acoes.restaurar(escolhido);
+  });
+}
+
+export function ocuparAtualizacao(ocupado) {
+  $('btnAtualizar').disabled = ocupado;
+  mostrarInfoProdutos(ocupado ? 'Buscando a lista na planilha...' : undefined);
+}
+
+// ---------- Lista de itens ----------
+
+function desenharItem(item) {
+  const { hora, deposito, codigo, contagem } = separarLinha(item.linha);
+  const status = semConfirmacao(item) ? 'Sem confirmação' : NOMES_STATUS[item.status];
+  const corpo = criar(
+    'button',
+    { type: 'button', className: 'item-corpo' },
+    criar('span', { className: 'item-topo' }, criar('span', { textContent: codigo }), criar('span', { textContent: contagem })),
+    criar('span', { className: 'item-desc', textContent: buscarProduto(codigo ?? '')?.descricao ?? 'Produto fora da lista atual' }),
+    criar(
+      'span',
+      { className: 'item-info' },
+      criar('b', { textContent: status }),
+      `, ${hora?.slice(0, 5)} em `,
+      criar('span', { textContent: NOMES_DEPOSITO.get(deposito) ?? deposito }),
+    ),
+  );
+  corpo.dataset.acao = 'editar';
+
+  const li = criar('li', { className: 'item' }, corpo);
+  li.dataset.id = item.id;
+  li.dataset.status = item.status;
+  if (item.status === 'pendente' || item.status === 'erro') {
+    const lixo = criar('button', { type: 'button', className: 'btn-icone' });
+    lixo.innerHTML = '<svg><use href="#i-lixo"/></svg>';
+    lixo.dataset.acao = 'remover';
+    lixo.setAttribute('aria-label', `Remover ${codigo}, ${contagem}`);
+    li.append(lixo);
+  } else {
+    corpo.disabled = true;
+  }
+  return li;
+}
+
+export function desenharLista(itens, enviandoAgora) {
+  const r = resumir(itens);
+  const total = $('totalItens');
+  total.textContent = r.aEnviar;
+  total.classList.toggle('com-erro', r.erro > 0);
+
+  const partes = [];
+  if (r.pendente + r.enviando) partes.push(plural(r.pendente + r.enviando, 'pendente', 'pendentes'));
+  if (r.erro) partes.push(`${r.erro} com erro`);
+  if (r.enviado) partes.push(plural(r.enviado, 'enviado', 'enviados'));
+  $('resumo').textContent = r.total
+    ? `${partes.join(', ')}.${r.aEnviar ? ' Toque em um item para alterar.' : ''}`
+    : 'Nenhum item contado. Os itens adicionados em Contar aparecem aqui.';
+
+  el.lista.replaceChildren(...[...itens].reverse().map(desenharItem));
+
+  const enviar = $('btnEnviar');
+  enviar.disabled = enviandoAgora || r.aEnviar === 0;
+  enviar.textContent = enviandoAgora
+    ? 'Enviando...'
+    : r.aEnviar === 0
+      ? 'Enviar contagem'
+      : `${r.erro ? 'Reenviar' : 'Enviar'} ${plural(r.aEnviar, 'item', 'itens')}`;
+  $('btnLimparEnviados').hidden = enviandoAgora || r.enviado === 0;
+}
+
+export function ligarLista({ editar, remover, enviar, limparEnviados }) {
+  el.lista.addEventListener('click', (e) => {
+    const botao = e.target.closest('button[data-acao]');
+    if (!botao) return;
+    const { id } = botao.closest('.item').dataset;
+    if (botao.dataset.acao === 'editar') editar(id);
+    else remover(id);
+  });
+  $('btnEnviar').addEventListener('click', enviar);
+  $('btnLimparEnviados').addEventListener('click', limparEnviados);
+}
+
+// ---------- Painel de envio ----------
+
+export function esconderPainel() {
+  $('painelEnvio').hidden = true;
+}
+
+export function mostrarProgresso({ lote, lotes, confirmados, total }) {
+  const painel = $('painelEnvio');
+  painel.hidden = false;
+  painel.className = 'painel-envio';
+  painel.replaceChildren(
+    criar('strong', { textContent: `Enviando lote ${lote} de ${lotes}` }),
+    criar('p', { textContent: `${confirmados} de ${plural(total, 'item confirmado', 'itens confirmados')} pela planilha` }),
+    criar('progress', { max: total, value: confirmados, ariaLabel: 'Itens confirmados' }),
+  );
+}
+
+export function mostrarResultado({ total, confirmados, falhas, interrompido }) {
+  const painel = $('painelEnvio');
+  painel.hidden = false;
+  if (!falhas.length) {
+    painel.className = 'painel-envio ok';
+    painel.replaceChildren(
+      criar('strong', { textContent: `${plural(confirmados, 'item gravado', 'itens gravados')} na planilha` }),
+    );
+    return;
+  }
+  painel.className = 'painel-envio falha';
+  painel.replaceChildren(
+    criar('strong', { textContent: `Envio incompleto: ${confirmados} de ${plural(total, 'item confirmado', 'itens confirmados')}` }),
+    criar(
+      'ul',
+      {},
+      ...falhas.map((f) =>
+        criar('li', {
+          textContent: `${f.lote ? `Lote ${f.lote}` : 'Item'} (${plural(f.quantidade, 'item', 'itens')}): ${f.mensagem}`,
+        }),
+      ),
+    ),
+    criar('p', {
+      textContent: `${interrompido ? 'O envio parou aqui. ' : ''}Nada foi apagado: os itens não confirmados continuam neste aparelho.`,
+    }),
+  );
+}

@@ -1,0 +1,57 @@
+# AppFormSAPP
+
+Contagem de estoque pelo celular (FormsApp - Contagem), com envio para uma planilha Google.
+Site estático, sem etapa de build: HTML, CSS e módulos JavaScript puros.
+
+```text
+index.html            tela
+netlify.toml          publicação e cabeçalhos HTTP
+css/styles.css        visual
+js/config.js          URL do GAS, depósitos, tamanho do lote
+js/storage.js         dados salvos no aparelho e arquivos
+js/products.js        cadastro e pesquisa de produtos
+js/count-engine.js    regra da contagem, backup e envio em lotes
+js/ui.js              tela, teclado e janelas
+js/app.js             liga tudo
+gas/*.gs              código do Google Apps Script (não é servido pelo site)
+```
+
+## 1. Publicar o Google Apps Script (faça antes do site)
+
+1. Na planilha: **Extensões > Apps Script**.
+2. Substitua o conteúdo dos arquivos `main`, `envio`, `utils` e `testes` pelos de `gas/`. Salve.
+3. Execute `testarProdutos` e `testarValidacaoContagem` (não gravam nada). Autorize se for pedido.
+   `testarPostContagem` grava 2 linhas de teste na aba Contagem; apague depois.
+4. **Implantar > Gerenciar implantações**, escolha a implantação da URL oficial e clique no **lápis**.
+   - Versão: **Nova versão**
+   - Executar como: **Eu**
+   - Quem pode acessar: **Qualquer pessoa** (não "Qualquer pessoa com uma Conta do Google")
+5. Clique em **Implantar**. Editar a implantação existente mantém a mesma URL; "Nova implantação" cria outra.
+6. Abra a URL `/exec` em uma janela anônima. Deve aparecer `[{"codigo":"...","descricao":"..."}, ...]`.
+   Se aparecer a tela de login do Google, volte ao passo 4: o app não funciona assim.
+
+## 2. Publicar o site
+
+Na Netlify, importe este repositório. Não há comando de build; o `netlify.toml` já define a pasta publicada.
+Cada `git push` na branch `main` publica de novo.
+
+## Rodar no computador
+
+```bash
+python3 -m http.server 8080
+```
+
+Abra `http://localhost:8080`. Abrir o `index.html` direto do disco não funciona, por causa dos módulos JS.
+
+## Comunicação com o GAS
+
+| Pedido | Resposta |
+| --- | --- |
+| `GET /exec` | `[{ codigo, descricao }]` |
+| `POST /exec?tipo=contagem&batchId=...` com um array de linhas | `{ ok, tipo, count, batchId, duplicado }` |
+| Qualquer falha | `{ ok: false, tipo, error }` (`retry: true` se o servidor estava ocupado) |
+
+Cada linha tem o formato `Data|Hora|Dep|Cod|Contagem`. Um lote é gravado inteiro ou não é gravado.
+Quando a confirmação se perde, o app reenvia com o mesmo `batchId` e o GAS não duplica as linhas.
+
+A regra da contagem está em `js/count-engine.js` e em `gas/envio.gs`. Se mudar, mude nos dois.
