@@ -29,6 +29,7 @@ gas/*.gs              código do Google Apps Script (não é servido pelo site)
 5. Clique em **Implantar**. Editar a implantação existente mantém a mesma URL; "Nova implantação" cria outra.
 6. Abra a URL `/exec` em uma janela anônima. Deve aparecer `[{"codigo":"...","descricao":"..."}, ...]`.
    Se aparecer a tela de login do Google, volte ao passo 4: o app não funciona assim.
+   Se os códigos vierem sem aspas (`"codigo":982`), a implantação ainda usa o script antigo: publique uma **Nova versão**.
 
 ## 2. Publicar o site
 
