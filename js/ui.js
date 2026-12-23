@@ -27,6 +27,13 @@ function criar(tag, props = {}, ...filhos) {
 export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 export const vibrar = (ms) => navigator.vibrate?.(ms);
 
+// ---------- Versão ----------
+
+export function mostrarVersao() {
+  document.title = `📦 FormsApp - Contagem v${VERSAO}`;
+  for (const no of document.querySelectorAll('[data-versao]')) no.textContent = `v${VERSAO}`;
+}
+
 // ---------- Telas ----------
 
 export function irPara(tela) {
@@ -274,7 +281,6 @@ export function mostrarInfoProdutos(texto) {
 
 export function ligarMenu(acoes) {
   const dlg = $('dlgMenu');
-  $('versao').textContent = VERSAO;
   $('btnMenu').addEventListener('click', () => { mostrarInfoProdutos(); dlg.showModal(); });
   $('btnAtualizar').addEventListener('click', acoes.atualizar);
   for (const [id, acao] of [['btnBackup', acoes.backup], ['btnApagarTudo', acoes.apagarTudo]]) {

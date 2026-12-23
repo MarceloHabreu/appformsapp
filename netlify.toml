@@ -24,14 +24,36 @@
   to = "/"
   status = 302
 
-# Os arquivos não têm hash no nome, então o navegador sempre confere se há versão nova
-# (resposta 304 quando nada mudou). Isso evita misturar HTML novo com JS antigo.
+# Proteção: vale para todos os arquivos.
 [[headers]]
   for = "/*"
   [headers.values]
-    Cache-Control = "public, max-age=0, must-revalidate"
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "DENY"
     Referrer-Policy = "no-referrer"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
     Content-Security-Policy = "default-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+# Cache. A página nunca é usada sem antes perguntar ao servidor se há versão nova.
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-cache, must-revalidate"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache, must-revalidate"
+
+# CSS e JS ficam guardados no celular, mas são conferidos a cada abertura (resposta 304,
+# sem baixar de novo, quando nada mudou). Sem hash no nome dos arquivos, um prazo maior
+# poderia misturar a página nova com um JS antigo.
+[[headers]]
+  for = "/css/*"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"

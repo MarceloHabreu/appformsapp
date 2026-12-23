@@ -1,5 +1,7 @@
 // Configuração central. A URL do GAS existe somente aqui.
 
+// Aparece no título, no rodapé e no menu. O index.html repete o valor só para a
+// primeira pintura da tela; ao lançar uma versão, atualize os dois.
 export const VERSAO = '4.0';
 
 export const URL_GAS =

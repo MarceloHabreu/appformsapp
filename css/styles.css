@@ -48,17 +48,28 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 
 /* ---------- Topo ---------- */
 .topo {
-  display: flex;
+  display: grid;
+  grid-template: "marca menu" 44px "abas abas" auto / 1fr auto;
   align-items: stretch;
-  gap: 4px;
   padding: env(safe-area-inset-top) max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
   background: var(--azul);
   color: #fff;
 }
-.abas { display: flex; flex: 1; }
+.marca {
+  grid-area: marca;
+  align-self: center;
+  padding-left: 8px;
+  font-size: clamp(1rem, 5vw, 1.25rem);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.marca [data-versao] { color: var(--amarelo); }
+.btn-topo { grid-area: menu; min-height: 44px; }
+.abas { grid-area: abas; display: flex; }
 .aba {
   flex: 1;
-  min-height: 52px;
+  min-height: 44px;
   border: 0;
   border-bottom: 4px solid transparent;
   background: none;
@@ -97,6 +108,17 @@ main { flex: 1; display: flex; min-height: 0; }
 .tela { flex: 1; display: none; flex-direction: column; min-width: 0; }
 [data-tela="contar"] #telaContar, [data-tela="itens"] #telaItens { display: flex; }
 .rolagem { flex: 1; overflow-y: auto; padding: 12px var(--margem); overscroll-behavior: contain; }
+
+/* ---------- Rodapé ---------- */
+.rodape {
+  flex: none;
+  padding: 0 max(10px, env(safe-area-inset-right)) env(safe-area-inset-bottom);
+  background: var(--azul);
+  color: #c6d4e2;
+  font-size: .75rem;
+  line-height: 18px;
+  text-align: center;
+}
 
 /* ---------- Formulário ---------- */
 .campo { margin-bottom: 8px; }
@@ -162,7 +184,7 @@ main { flex: 1; display: flex; min-height: 0; }
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
-  padding: 8px max(8px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  padding: 8px max(8px, env(safe-area-inset-right)) 4px max(8px, env(safe-area-inset-left));
   background: var(--azul);
   user-select: none;
   -webkit-user-select: none;
@@ -230,7 +252,7 @@ progress::-moz-progress-bar { background: var(--verde); }
 .barra-envio {
   display: flex;
   gap: 8px;
-  padding: 10px var(--margem) calc(10px + env(safe-area-inset-bottom));
+  padding: 10px var(--margem);
   background: var(--papel);
   border-top: 1px solid var(--linha);
 }
@@ -306,16 +328,28 @@ progress::-moz-progress-bar { background: var(--verde); }
 
 /* ---------- Telas largas: as duas partes lado a lado ---------- */
 @media (min-width: 900px) {
-  .abas { max-width: 560px; }
-  .topo { justify-content: space-between; }
+  .topo { grid-template: "marca abas menu" 52px / auto minmax(0, 420px) 1fr; column-gap: 24px; }
+  .btn-topo { justify-self: end; }
   .tela { display: flex; }
   #telaContar { flex: 0 0 440px; border-right: 1px solid var(--linha); }
   .dlg { margin: auto; border-radius: 14px; }
   .dlg-alto[open] { height: 70dvh; }
 }
+/* Tela baixa: o rótulo do depósito vai para o lado e os três campos cabem com o teclado */
+@media (max-width: 899px) and (max-height: 680px) {
+  .rolagem { padding-top: 8px; }
+  .campo { margin-bottom: 4px; }
+  .campo:first-child { display: flex; align-items: center; gap: 10px; }
+  .campo:first-child label { margin: 0; }
+  .campo:first-child select { flex: 1; min-width: 0; }
+  .campo label { margin-bottom: 1px; }
+  .campo input, .campo select, .btn-pesquisar { min-height: 46px; }
+  .descricao { margin-top: 1px; }
+}
 /* Celular deitado: teclado ao lado do formulário */
 @media (max-width: 899px) and (max-height: 460px) and (orientation: landscape) {
   [data-tela="contar"] #telaContar { flex-direction: row; }
-  .teclado { flex: 0 0 48%; align-content: center; --tecla: 19dvh; }
+  .topo { grid-template: "marca abas menu" 44px / auto 1fr auto; column-gap: 12px; }
+  .teclado { flex: 0 0 48%; align-content: center; --tecla: 17.5dvh; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

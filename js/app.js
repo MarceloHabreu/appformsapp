@@ -409,6 +409,7 @@ function ligarFormulario() {
 }
 
 const iniciar = seguro(async () => {
+  ui.mostrarVersao();
   ui.montarDepositos(dados.lerDeposito());
   ligarFormulario();
   ui.ligarPesquisa((codigo) => {

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b2a4a">
   <meta name="description" content="Contagem de estoque pelo celular, com envio para a planilha.">
   <meta name="robots" content="noindex">
-  <title>FormsApp - Contagem</title>
+  <title>📦 FormsApp - Contagem v4.0</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b2a4a'/%3E%3Cpath d='M8 9v14M13 9v14M18 9v14M23 9v14M5 20 27 12' stroke='%23ffc61a' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/styles.css">
   <script type="module" src="js/app.js"></script>
@@ -21,6 +21,7 @@
   </svg>
 
   <header class="topo">
+    <h1 class="marca"><span aria-hidden="true">📦</span> FormsApp - Contagem <span data-versao>v4.0</span></h1>
     <nav class="abas" aria-label="Telas">
       <button type="button" class="aba" data-ir="contar" aria-current="page">Contar</button>
       <button type="button" class="aba" data-ir="itens">Itens <span id="totalItens" class="aba-total">0</span></button>
@@ -30,7 +31,6 @@
 
   <main>
     <section id="telaContar" class="tela" aria-label="Contar">
-      <h1 class="so-leitor">FormsApp - Contagem</h1>
       <div class="rolagem">
         <div id="avisoEdicao" class="aviso-edicao" hidden>
           <span>Alterando um item da lista</span>
@@ -96,6 +96,8 @@
     </section>
   </main>
 
+  <footer class="rodape"><span class="selo-versao" data-versao>v4.0</span></footer>
+
   <dialog id="dlgPesquisa" class="dlg dlg-alto" aria-labelledby="tituloPesquisa">
     <div class="dlg-topo">
       <h2 id="tituloPesquisa">Pesquisar produto</h2>
@@ -115,7 +117,7 @@
     <button type="button" id="btnBackup" class="opcao"><strong>Baixar backup</strong><span>Salva em .txt os itens ainda não enviados</span></button>
     <button type="button" id="btnRestaurar" class="opcao"><strong>Restaurar backup</strong><span>Traz de volta os itens de um arquivo .txt</span></button>
     <button type="button" id="btnApagarTudo" class="opcao opcao-perigo"><strong>Apagar tudo</strong><span>Remove todos os itens deste aparelho</span></button>
-    <p class="versao">FormsApp - Contagem <span id="versao"></span></p>
+    <p class="versao">FormsApp - Contagem <span data-versao>v4.0</span></p>
     <input id="arquivoBackup" type="file" accept=".txt,text/plain" hidden>
   </dialog>
 
