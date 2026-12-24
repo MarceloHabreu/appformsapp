@@ -2,7 +2,7 @@
 
 import { DEPOSITOS, VERSAO } from './config.js';
 import { separarLinha, resumir, semConfirmacao, tipoDaLinha } from './count-engine.js';
-import { buscarProduto, pesquisarProdutos, totalProdutos, dataAtualizacao } from './products.js';
+import { buscarProduto, pesquisarProdutos, totalProdutos, dataAtualizacao, semAcento } from './products.js';
 
 const $ = (id) => document.getElementById(id);
 export const el = {
@@ -140,111 +140,173 @@ export function mostrarModo(modo, travado) {
   document.body.dataset.modo = modo;
 }
 
-export function ligarModo({ trocar, abrirFila, atualizarFila, escolherRodada, escolherItem }) {
+export function ligarModo({ trocar, atualizarFila, escolherRodada, escolherItem, corrigirItem, trocarProduto, irParaItens, aoFiltrar }) {
   $('modo').addEventListener('change', (e) => trocar(e.target.value));
-  $('btnFila').addEventListener('click', () => { abrirFila(); $('dlgFila').showModal(); });
+  $('btnIrContagem').addEventListener('click', () => trocar('contagem'));
+  $('btnTrocarProduto').addEventListener('click', trocarProduto);
   $('btnAtualizarFila').addEventListener('click', atualizarFila);
+  $('filaFiltro').addEventListener('input', aoFiltrar);
   $('filaRodadas').addEventListener('click', (e) => {
     const botao = e.target.closest('button');
     if (botao) escolherRodada(Number(botao.dataset.rodada));
   });
   $('filaLista').addEventListener('click', (e) => {
-    const botao = e.target.closest('button');
-    if (!botao) return;
-    $('dlgFila').close();
-    if (botao.dataset.deposito) escolherItem(null, null, botao.dataset.deposito);
-    else escolherItem(botao.dataset.codigo, Number(botao.dataset.rodada));
+    const { dataset } = e.target.closest('button') ?? {};
+    if (!dataset) return;
+    if (dataset.ir === 'itens') irParaItens();
+    else if (dataset.deposito) {
+      el.deposito.value = dataset.deposito;
+      el.deposito.dispatchEvent(new Event('change'));
+    } else if (dataset.id) corrigirItem(dataset.id);
+    else escolherItem(dataset.codigo, Number(dataset.rodada));
   });
 }
 
-/** Quantos itens faltam aparece no próprio seletor de depósito, só na recontagem. */
+/** "lista": produtos da recontagem, sem teclado. "contar": formulário com o teclado. */
+export function mostrarPasso(passo) {
+  if (document.body.dataset.passo === passo) return;
+  document.body.dataset.passo = passo;
+  document.querySelector('#telaContar .rolagem').scrollTop = 0;
+}
+
+export function limparFiltro() {
+  $('filaFiltro').value = '';
+}
+
+/** Produto que está sendo recontado; null esconde o cartão. */
+export function mostrarAlvo(alvo) {
+  $('alvo').hidden = !alvo;
+  if (!alvo) return;
+  $('alvoNome').textContent = nomeProduto(alvo.codigo) || 'Produto sem nome no cadastro';
+  $('alvoInfo').textContent = `Código ${alvo.codigo}, Recontagem ${alvo.rodada} no ${nomeDeposito(el.deposito.value)}`;
+}
+
+/** Quantos produtos faltam aparece no próprio seletor de depósito, só na recontagem. */
 export function mostrarFaltasNosDepositos(faltam) {
   for (const opcao of el.deposito.options) {
     const n = faltam?.get(opcao.value);
-    opcao.textContent = NOMES_DEPOSITO.get(opcao.value) + (n ? ` (${n} na fila)` : '');
+    opcao.textContent = NOMES_DEPOSITO.get(opcao.value) + (n ? ` (${n} para rctg)` : '');
   }
 }
 
+const icone = (id) => {
+  const molde = document.createElement('template');
+  molde.innerHTML = `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
+  return molde.content;
+};
+
+function cartaoFila({ titulo, info, feito = '', desativado = false, dados }) {
+  const botao = criar(
+    'button',
+    { type: 'button', className: `fila-item${feito ? ' feito' : ''}`, disabled: desativado },
+    criar(
+      'span',
+      { className: 'fila-textos' },
+      criar('strong', { textContent: titulo }),
+      criar('span', { textContent: info }),
+      ...(feito ? [criar('span', { className: 'fila-feito', textContent: feito })] : []),
+    ),
+    ...(desativado && !feito ? [] : [icone(feito ? 'i-certo' : 'i-seta')]),
+  );
+  Object.assign(botao.dataset, dados);
+  return criar('li', {}, botao);
+}
+
 /**
- * estado: { buscando, erro, atualizadaEm, rodada, rodadas, itens, contadas, outros }
- * itens: os da rodada mostrada, com a chave; contadas: Map chave -> contagem neste aparelho.
+ * estado: { buscando, erro, atualizadaEm, rodada, rodadas, itens, feitos, outros }
+ * itens: os da recontagem mostrada, com a chave
+ * feitos: Map chave -> { id, contagem, aberto } do que já foi recontado neste aparelho
  */
 export function mostrarFila(estado) {
-  $('barraFila').hidden = !estado;
+  $('painelFila').hidden = !estado;
   if (!estado) return;
-  const { buscando, erro, atualizadaEm, rodada, rodadas, itens, contadas, outros } = estado;
-  const feito = (i) => i.enviado || contadas.has(i.chave);
-  const faltam = itens.filter((i) => !feito(i)).length;
+  const { buscando, erro, atualizadaEm, rodada, rodadas, itens, feitos, outros } = estado;
+  const feito = (i) => i.enviado || feitos.has(i.chave);
+  const pendentes = itens.filter((i) => !feito(i));
+  const faltam = pendentes.length;
 
   $('filaResumo').textContent = itens.length
-    ? `Rodada ${rodada}: ${faltam ? `faltam ${faltam} de ${itens.length}` : `${plural(itens.length, 'item recontado', 'itens recontados')}`}`
+    ? faltam
+      ? `Recontagem ${rodada}: ${faltam === 1 ? 'falta' : 'faltam'} ${faltam} de ${itens.length}`
+      : `Recontagem ${rodada} concluída`
     : atualizadaEm
-      ? 'Nada pendente neste depósito'
-      : 'Fila ainda não carregada';
+      ? 'Nada para recontar aqui'
+      : 'Lista ainda não carregada';
+
   const quando = atualizadaEm
     ? new Date(atualizadaEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
     : '';
   const info = $('filaInfo');
   info.textContent = buscando
-    ? 'Buscando a fila...'
-    : erro
-      ? `Não atualizou.${quando ? ` Mostrando a de ${quando}` : ' Toque para ver o motivo'}`
-      : quando && `Atualizada em ${quando}`;
+    ? 'Buscando na planilha...'
+    : [erro, quando && `${erro ? 'Mostrando a lista de' : 'Atualizada em'} ${quando}`].filter(Boolean).join(' ');
   info.classList.toggle('erro', Boolean(erro) && !buscando);
   $('btnAtualizarFila').disabled = buscando;
 
-  // Janela com os itens
-  $('tituloFila').textContent = `Fila: ${nomeDeposito(el.deposito.value)}`;
+  const barra = $('filaProgresso');
+  barra.hidden = !itens.length;
+  barra.max = itens.length || 1;
+  barra.value = itens.length - faltam;
+
   const chips = $('filaRodadas');
   chips.hidden = rodadas.length < 2;
   chips.replaceChildren(
     ...rodadas.map((r) => {
-      const chip = criar('button', { type: 'button', textContent: `Rodada ${r}` });
+      const chip = criar('button', { type: 'button', textContent: `Recontagem ${r}` });
       chip.dataset.rodada = r;
       chip.setAttribute('aria-pressed', String(r === rodada));
       return chip;
     }),
   );
-  const texto = $('filaTexto');
-  texto.classList.toggle('erro', Boolean(erro));
-  texto.textContent = [
-    erro,
-    itens.length ? `Rodada ${rodada}: ${itens.length - faltam} de ${itens.length} recontados` : 'Nenhum item pendente neste depósito.',
-    !itens.length && outros.length ? 'Há itens em:' : '',
-  ].filter(Boolean).join(' ');
 
-  const linhas = [...itens].sort((a, b) => feito(a) - feito(b)).map((i) => {
-    const pronto = feito(i);
-    const botao = criar(
-      'button',
-      { type: 'button', disabled: pronto },
-      criar('b', { textContent: nomeProduto(i.codigo) || 'Produto fora da lista atual' }),
-      `Código ${i.codigo}, rodada ${i.rodada}`,
-    );
-    if (pronto) {
-      const contagem = contadas.get(i.chave);
-      botao.append(criar('span', { className: 'fila-feito', textContent: contagem ? `Recontado: ${comQuebras(contagem)}` : 'Enviado' }));
+  // Filtro só quando a lista é longa o bastante para precisar dele
+  const filtro = $('filaFiltro');
+  filtro.hidden = itens.length <= 8;
+  const palavras = filtro.hidden ? [] : semAcento(filtro.value).split(/\s+/).filter(Boolean);
+  const visivel = (i) => {
+    const texto = semAcento(`${i.codigo} ${nomeProduto(i.codigo)}`);
+    return palavras.every((p) => texto.includes(p));
+  };
+
+  const cartaoDoItem = (i) => {
+    const meu = feitos.get(i.chave);
+    return cartaoFila({
+      titulo: nomeProduto(i.codigo) || 'Produto sem nome no cadastro',
+      info: `Código ${i.codigo}`,
+      feito: meu ? `${meu.aberto ? 'Recontado' : 'Enviado'}: ${comQuebras(meu.contagem)}` : i.enviado ? 'Enviado' : '',
+      desativado: feito(i) && !meu?.aberto,
+      dados: meu?.aberto ? { id: meu.id } : { codigo: i.codigo, rodada: i.rodada },
+    });
+  };
+  const titulo = (texto) => criar('li', { className: 'fila-titulo', textContent: texto });
+  const abertos = pendentes.filter(visivel);
+  const prontos = itens.filter(feito).filter(visivel);
+
+  // Ordem: o que falta aqui; sem nada faltando, o próximo passo; por último, o que já foi feito.
+  const cartoes = abertos.map(cartaoDoItem);
+  if (!faltam) {
+    if ([...feitos.values()].some((f) => f.aberto)) {
+      cartoes.push(cartaoFila({ titulo: 'Ir para o envio', info: 'Há recontagens prontas na tela Itens', dados: { ir: 'itens' } }));
     }
-    botao.dataset.codigo = i.codigo;
-    botao.dataset.rodada = i.rodada;
-    return criar('li', {}, botao);
-  });
-  if (!itens.length) {
+    if (outros.length) cartoes.push(titulo('Outros depósitos para recontar'));
     for (const [deposito, n] of outros) {
       const conhecido = NOMES_DEPOSITO.has(deposito);
-      const botao = criar(
-        'button',
-        { type: 'button', disabled: !conhecido },
-        criar('b', { textContent: conhecido ? nomeDeposito(deposito) : `"${deposito}"` }),
-        conhecido
-          ? plural(n, 'item pendente', 'itens pendentes')
-          : `${plural(n, 'item', 'itens')} com um depósito que o app não conhece. Corrija na aba Recontagem_Fila.`,
+      cartoes.push(
+        cartaoFila({
+          titulo: conhecido ? nomeDeposito(deposito) : `Depósito "${deposito}"`,
+          info: conhecido ? `${n} para rctg` : `${n} para rctg, mas o app não conhece este depósito. Corrija na aba Recontagem_Fila.`,
+          desativado: !conhecido,
+          dados: { deposito },
+        }),
       );
-      botao.dataset.deposito = deposito;
-      linhas.push(criar('li', {}, botao));
     }
   }
-  $('filaLista').replaceChildren(...linhas);
+  if (prontos.length) cartoes.push(titulo('Já recontados'), ...prontos.map(cartaoDoItem));
+
+  const semResultado = palavras.length > 0 && !abertos.length && !prontos.length;
+  $('filaTexto').textContent = semResultado ? 'Nenhum produto da lista combina com o filtro.' : '';
+  $('filaTexto').hidden = !semResultado;
+  $('filaLista').replaceChildren(...cartoes);
 }
 
 export function mostrarDescricao(texto = '', tipo = '') {
@@ -328,7 +390,7 @@ export function mostrarUltimo(item, aoTocar) {
   botao.replaceChildren(
     'Último: ',
     criar('b', { textContent: `${nomeProduto(codigo) || codigo} = ${comQuebras(contagem)}` }),
-    ` às ${hora.slice(0, 5)}${rodada ? `, rodada ${rodada}` : ''}. Toque para corrigir.`,
+    ` às ${hora.slice(0, 5)}${rodada ? `, Recontagem ${rodada}` : ''}. Toque para corrigir.`,
   );
   botao.onclick = () => aoTocar(item.id);
 }
@@ -505,7 +567,7 @@ function desenharItem(item) {
       { className: 'item-codigo' },
       `Código ${codigo}`,
       ...(tipoDaLinha(item.linha) === 'recontagem'
-        ? [criar('span', { className: 'selo-rodada', textContent: `Recontagem, rodada ${rodada}` })]
+        ? [criar('span', { className: 'selo-rodada', textContent: `Recontagem ${rodada}` })]
         : []),
     ),
     criar(
@@ -621,22 +683,22 @@ export function criarLembrete({ mensagens, faltando, depositos, geral, recontage
     caixa.append(linhaDepositos(`Para completar o ${f.nome} neste aparelho, falta`, f.depositos));
   }
   if (recontagens.length) {
-    // faltam: itens da mesma rodada que continuam na fila; null se a fila não foi carregada
+    // faltam: produtos da mesma recontagem ainda pendentes; null se a lista não foi carregada
     const completas = recontagens.filter((r) => r.faltam === 0);
     const parciais = recontagens.filter((r) => r.faltam !== 0);
     if (completas.length) {
       caixa.append(
         criar('p', { textContent: mensagens.length ? 'Informe também:' : 'Informe no grupo:' }),
         criar('ul', {}, ...completas.map((r) =>
-          criar('li', { textContent: `Recontagem do ${nomeDeposito(r.deposito)} (rodada ${r.rodada}) concluída e enviada com sucesso` }))),
+          criar('li', { textContent: `Recontagem ${r.rodada} do ${nomeDeposito(r.deposito)} concluída e enviada com sucesso` }))),
       );
     }
     for (const r of parciais) {
       caixa.append(
         criar('p', {
           textContent:
-            `Recontagem do ${nomeDeposito(r.deposito)} (rodada ${r.rodada}) enviada.` +
-            (r.faltam ? ` Ainda ${r.faltam === 1 ? 'falta 1 item' : `faltam ${r.faltam} itens`} na fila.` : ' Lembre-se de informar no grupo.'),
+            `Recontagem ${r.rodada} do ${nomeDeposito(r.deposito)} enviada.` +
+            (r.faltam ? ` Ainda ${r.faltam === 1 ? 'falta 1 produto' : `faltam ${r.faltam} produtos`} para rctg.` : ' Lembre-se de informar no grupo.'),
         }),
       );
     }

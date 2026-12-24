@@ -59,22 +59,11 @@ export const filaDoDeposito = (deposito) =>
 export const rodadasDoDeposito = (deposito) =>
   [...new Set(filaDoDeposito(deposito).map((i) => i.rodada))].sort((a, b) => a - b);
 
-/** A menor rodada com item por fazer; sem pendência, a mais recente que a fila conhece. */
+/** A menor rodada do depósito com item por fazer; sem pendência, a mais recente. */
 export function rodadaSugerida(deposito, contadas) {
   const doDeposito = filaDoDeposito(deposito);
   const abertas = doDeposito.filter((i) => !i.enviado && !contadas.has(i.chave)).map((i) => i.rodada);
-  if (abertas.length) return Math.min(...abertas);
-  return Math.max(1, ...(doDeposito.length ? doDeposito : itens).map((i) => i.rodada));
-}
-
-/** Em que rodada o código está na fila deste depósito, ou null se estiver fora dela. */
-export function rodadaDoCodigo(deposito, codigo, rodadaAtual, contadas) {
-  const alvo = semZeros(String(codigo).trim());
-  const achados = filaDoDeposito(deposito).filter((i) => i.codigo === alvo);
-  const abertos = achados.filter((i) => !i.enviado && !contadas.has(i.chave));
-  const lista = abertos.length ? abertos : achados;
-  const escolhido = lista.find((i) => i.rodada === rodadaAtual) ?? lista[0];
-  return escolhido ? escolhido.rodada : null;
+  return abertas.length ? Math.min(...abertas) : Math.max(1, ...doDeposito.map((i) => i.rodada));
 }
 
 /** Quantos itens faltam por depósito, sem os já recontados neste aparelho. */

@@ -12,8 +12,8 @@ let editandoId = null;
 let enviando = false;
 
 let modo = 'contagem';
-let rodadaEscolhida = null; // tocada pelo operador na fila; vale para o depósito atual
-let alvoFixo = null; // { codigo, rodada } de um item escolhido na fila ou em alteração
+let rodadaEscolhida = null; // tocada pelo operador; vale para o depósito atual
+let alvo = null; // { codigo, rodada } do produto que está sendo recontado
 let buscandoFila = false;
 let erroFila = '';
 const recontando = () => modo === 'recontagem';
@@ -38,52 +38,71 @@ function redesenhar() {
 
 // ---------- Fila de recontagem ----------
 
-/** Recontagens deste aparelho, enviadas ou não: Map chave -> contagem. */
+/** O que já foi recontado neste aparelho: Map chave -> { id, contagem, aberto }. */
 function recontadas(itens = dados.lerItens()) {
   return new Map(
     itens
       .filter((i) => i.id !== editandoId && motor.tipoDaLinha(i.linha) === 'recontagem')
-      .map((i) => [motor.chaveDaLinha(i.linha), motor.separarLinha(i.linha).contagem]),
+      .map((i) => [
+        motor.chaveDaLinha(i.linha),
+        {
+          id: i.id,
+          contagem: motor.separarLinha(i.linha).contagem,
+          aberto: i.status === 'pendente' || i.status === 'erro',
+        },
+      ]),
   );
 }
 
-function rodadaAtual(contadas) {
-  if (fila.rodadasDoDeposito(el.deposito.value).includes(rodadaEscolhida)) return rodadaEscolhida;
-  return fila.rodadaSugerida(el.deposito.value, contadas);
-}
-
+/** Na recontagem a tela tem dois passos: a lista de produtos e, com um escolhido, a contagem. */
 function desenharFila(itens) {
+  const naLista = recontando() && !alvo;
+  ui.mostrarPasso(naLista ? 'lista' : 'contar');
+  ui.mostrarAlvo(recontando() ? alvo : null);
   if (!recontando()) {
     ui.mostrarFila(null);
     ui.mostrarFaltasNosDepositos(null);
     return;
   }
-  const contadas = recontadas(itens);
-  const rodada = rodadaAtual(contadas);
-  const faltam = fila.faltamPorDeposito(contadas);
+  const feitos = recontadas(itens);
+  const deposito = el.deposito.value;
+  const rodadas = fila.rodadasDoDeposito(deposito);
+  const rodada = rodadas.includes(rodadaEscolhida) ? rodadaEscolhida : fila.rodadaSugerida(deposito, feitos);
+  const faltam = fila.faltamPorDeposito(feitos);
   ui.mostrarFaltasNosDepositos(faltam);
-  ui.mostrarFila({
-    buscando: buscandoFila,
-    erro: erroFila,
-    atualizadaEm: fila.dataFila(),
-    rodada,
-    rodadas: fila.rodadasDoDeposito(el.deposito.value),
-    itens: fila.filaDoDeposito(el.deposito.value).filter((i) => i.rodada === rodada),
-    contadas,
-    outros: [...faltam].filter(([deposito]) => deposito !== el.deposito.value),
-  });
+  ui.mostrarFila(
+    naLista
+      ? {
+          buscando: buscandoFila,
+          erro: erroFila,
+          atualizadaEm: fila.dataFila(),
+          rodada,
+          rodadas,
+          itens: fila.filaDoDeposito(deposito).filter((i) => i.rodada === rodada),
+          feitos,
+          outros: [...faltam].filter(([outro]) => outro !== deposito),
+        }
+      : null,
+  );
 }
 
-/** Rodada em que o código digitado será gravado, e se ele está na fila. */
-function destinoDoCodigo(codigo) {
-  const contadas = recontadas();
-  const atual = rodadaAtual(contadas);
-  if (alvoFixo?.codigo === codigo) {
-    const chave = fila.chaveFila(el.deposito.value, codigo, alvoFixo.rodada);
-    return { rodada: alvoFixo.rodada, naFila: fila.filaDoDeposito(el.deposito.value).some((i) => i.chave === chave) };
-  }
-  const rodada = fila.rodadaDoCodigo(el.deposito.value, codigo, atual, contadas);
-  return { rodada: rodada ?? atual, naFila: rodada !== null };
+/** Começa um item novo: volta para a lista na recontagem, ou para o código na contagem. */
+function proximoItem() {
+  alvo = null;
+  ui.limparFormulario();
+  redesenhar();
+  if (recontando()) document.activeElement?.blur();
+  else ui.focar(el.codigo);
+}
+
+function escolherProduto(codigo, rodada) {
+  alvo = { codigo, rodada };
+  el.codigo.value = codigo;
+  ui.definirContagem('');
+  ui.mostrarDica();
+  ui.marcarInvalido(el.contagem, false);
+  redesenhar();
+  ui.focar(el.contagem);
 }
 
 async function atualizarFila() {
@@ -99,14 +118,13 @@ async function atualizarFila() {
   } finally {
     buscandoFila = false;
     redesenhar();
-    if (el.codigo.value) mostrarContexto();
   }
 }
 
 const atualizarFilaManual = seguro(async () => {
   await atualizarFila();
   if (erroFila) throw new Error(erroFila);
-  ui.avisar(`Fila atualizada: ${ui.plural(fila.totalFila(), 'item pendente', 'itens pendentes')} no total.`);
+  ui.avisar(`Lista atualizada: ${ui.plural(fila.totalFila(), 'produto', 'produtos')} para rctg no total.`);
 });
 
 const filaVencida = () => !fila.dataFila() || Date.now() - fila.dataFila() > FILA_VALIDADE_MS;
@@ -119,11 +137,7 @@ function definirModo(novo) {
 const trocarModo = seguro(async (novo) => {
   definirModo(novo);
   dados.salvarModo(novo);
-  alvoFixo = null;
-  redesenhar();
-  atualizarDescricao();
-  mostrarContexto();
-  ui.focar(ui.campoEmUso());
+  proximoItem();
   if (recontando() && filaVencida()) await atualizarFila();
 });
 
@@ -135,9 +149,6 @@ function atualizarDescricao() {
   if (!codigo) return ui.mostrarDescricao();
 
   const produto = produtos.buscarProduto(codigo);
-  if (!produto && recontando() && destinoDoCodigo(codigo).naFila) {
-    return ui.mostrarDescricao('Na fila, mas sem nome no cadastro de produtos');
-  }
   if (!produto) {
     return ui.mostrarDescricao(
       produtos.totalProdutos() ? 'Nenhum produto com este código' : 'Lista de produtos vazia. Atualize no menu.',
@@ -147,31 +158,24 @@ function atualizarDescricao() {
   return undefined;
 }
 
-/** Informa, sem impedir: a rodada (na recontagem) e se o produto já foi contado neste depósito. */
+/** Informa, sem impedir, quando o produto já foi contado neste depósito. Só no modo Contagem. */
 function mostrarContexto() {
   const codigo = el.codigo.value.trim();
-  const destino = recontando() && motivoCodigoRecusado(codigo) === '' ? destinoDoCodigo(codigo) : null;
+  if (recontando()) return ui.mostrarDica();
   const anteriores = dados
     .lerItens()
     .filter((i) => i.id !== editandoId && motor.naoEnviado(i))
-    .filter((i) => motor.tipoDaLinha(i.linha) === modo)
+    .filter((i) => motor.tipoDaLinha(i.linha) === 'contagem')
     .map((i) => motor.separarLinha(i.linha))
-    .filter((c) => c.codigo === codigo && c.deposito === el.deposito.value)
-    .filter((c) => !destino || Number(c.rodada) === destino.rodada);
-
-  const partes = [];
-  if (destino) partes.push(destino.naFila ? `Rodada ${destino.rodada}` : `Fora da fila: vai como rodada ${destino.rodada}`);
-  if (codigo && anteriores.length) {
-    const onde = destino ? 'Já recontado nesta rodada' : 'Já contado neste depósito';
-    partes.push(`${onde}: ${anteriores.map((c) => c.contagem).join(' e ')}`);
-  }
-  ui.mostrarDica(partes.join('. '), destino && !destino.naFila ? 'alerta' : '');
+    .filter((c) => c.codigo === codigo && c.deposito === el.deposito.value);
+  if (!codigo || !anteriores.length) return ui.mostrarDica();
+  return ui.mostrarDica(`Já contado neste depósito: ${anteriores.map((c) => c.contagem).join(' e ')}`);
 }
 
 function motivoCodigoRecusado(codigo) {
   if (!motor.codigoValido(codigo)) return 'O código deve ser um número inteiro diferente de zero.';
-  // Quem está na fila foi posto lá pela planilha: pode ser recontado mesmo sem cadastro no cache.
-  if (recontando() && destinoDoCodigo(codigo).naFila) return '';
+  // Na recontagem o produto vem da planilha: vale mesmo sem nome no cadastro deste aparelho.
+  if (recontando()) return '';
   if (!produtos.totalProdutos()) return 'A lista de produtos está vazia. Atualize no menu.';
   if (!produtos.buscarProduto(codigo)) return 'Produto não encontrado.';
   return '';
@@ -188,11 +192,12 @@ function recusar(campo, mensagem) {
 }
 
 function confirmarCampo() {
+  if (recontando() && !alvo) return undefined; // ainda na lista de produtos
   const codigo = el.codigo.value.trim();
   const motivo = motivoCodigoRecusado(codigo);
   if (motivo) return recusar(el.codigo, motivo);
 
-  if (ui.campoEmUso() === el.codigo) {
+  if (!recontando() && ui.campoEmUso() === el.codigo) {
     mostrarContexto();
     ui.focar(el.contagem);
     el.contagem.select();
@@ -202,8 +207,9 @@ function confirmarCampo() {
   const contagem = ui.lerContagem();
   const erro = motor.motivoContagemInvalida(contagem);
   if (erro) return recusar(el.contagem, contagem ? textoExpressaoInvalida(erro) : 'Digite a contagem.');
-  const rodada = recontando() ? destinoDoCodigo(codigo).rodada : null;
-  return salvarItem(motor.montarLinha(el.deposito.value, codigo, contagem, new Date(), rodada));
+  return salvarItem(
+    motor.montarLinha(el.deposito.value, codigo, contagem, new Date(), recontando() ? alvo.rodada : null),
+  );
 }
 
 function salvarItem(linha) {
@@ -222,13 +228,10 @@ function salvarItem(linha) {
     ui.avisar(`Alterado: ${codigo} = ${contagem}`);
   } else {
     dados.alterarItens((itens) => [...itens, dados.novoItem(linha)]);
-    alvoFixo = null;
-    ui.limparFormulario();
     ui.vibrar(20);
   }
   if (!enviando) ui.esconderPainel();
-  redesenhar();
-  ui.focar(el.codigo);
+  proximoItem();
 }
 
 // ---------- Alterar e remover ----------
@@ -251,7 +254,7 @@ const editar = seguro(async (id) => {
   const { deposito, codigo, contagem, rodada } = motor.separarLinha(item.linha);
   editandoId = id;
   definirModo(motor.tipoDaLinha(item.linha));
-  alvoFixo = rodada ? { codigo, rodada: Number(rodada) } : null;
+  alvo = rodada ? { codigo, rodada: Number(rodada) } : null;
   el.deposito.value = deposito;
   el.codigo.value = codigo;
   ui.definirContagem(contagem);
@@ -267,7 +270,7 @@ const editar = seguro(async (id) => {
 
 function encerrarEdicao() {
   editandoId = null;
-  alvoFixo = null;
+  alvo = null;
   definirModo(dados.lerModo());
   el.deposito.value = dados.lerDeposito() ?? el.deposito.value;
   ui.mostrarEdicao(false);
@@ -478,9 +481,8 @@ const enviar = seguro(async () => {
 function removerEnviados() {
   dados.alterarItens((itens) => itens.filter(motor.naoEnviado));
   ui.esconderPainel();
-  redesenhar();
   ui.irPara('contar');
-  ui.focar(el.codigo);
+  proximoItem();
 }
 
 const limparEnviados = seguro(async () => {
@@ -537,11 +539,7 @@ function ligarFormulario() {
   el.form.addEventListener('submit', (e) => { e.preventDefault(); seguro(confirmarCampo)(); });
   ui.ligarTeclado(seguro(confirmarCampo));
 
-  el.codigo.addEventListener('input', () => {
-    atualizarDescricao();
-    if (recontando()) mostrarContexto();
-    else ui.mostrarDica();
-  });
+  el.codigo.addEventListener('input', () => { atualizarDescricao(); ui.mostrarDica(); });
   el.codigo.addEventListener('focus', () => el.codigo.select());
   el.contagem.addEventListener('input', () => {
     ui.formatarContagem();
@@ -554,16 +552,15 @@ function ligarFormulario() {
   el.deposito.addEventListener('change', () => {
     if (!editandoId) dados.salvarDeposito(el.deposito.value);
     rodadaEscolhida = null;
-    if (!editandoId) alvoFixo = null;
+    ui.limparFiltro();
     redesenhar();
-    atualizarDescricao();
+    if (recontando()) return;
     mostrarContexto();
     ui.focar(ui.campoEmUso());
   });
   document.getElementById('btnCancelarEdicao').addEventListener('click', () => {
     encerrarEdicao();
-    redesenhar();
-    ui.focar(el.codigo);
+    proximoItem();
   });
 }
 
@@ -582,28 +579,22 @@ const iniciar = seguro(async () => {
   ui.ligarMenu({ atualizar: atualizarProdutos, backup: backupManual, restaurar, apagarTudo });
   ui.ligarModo({
     trocar: trocarModo,
-    abrirFila: redesenhar,
     atualizarFila: atualizarFilaManual,
     escolherRodada: (rodada) => { rodadaEscolhida = rodada; redesenhar(); },
-    escolherItem(codigo, rodada, deposito) {
-      if (deposito) {
-        el.deposito.value = deposito;
-        el.deposito.dispatchEvent(new Event('change'));
-        return;
-      }
-      alvoFixo = { codigo, rodada };
-      el.codigo.value = codigo;
-      atualizarDescricao();
-      mostrarContexto();
-      ui.focar(el.contagem);
-      el.contagem.select();
+    escolherItem: escolherProduto,
+    corrigirItem: editar,
+    trocarProduto: () => {
+      if (editandoId) encerrarEdicao();
+      proximoItem();
     },
+    irParaItens: () => ui.irPara('itens'),
+    aoFiltrar: () => redesenhar(),
   });
   ui.ligarLista({ editar, remover, enviar, limparEnviados });
   for (const aba of document.querySelectorAll('.aba')) {
     aba.addEventListener('click', () => {
       ui.irPara(aba.dataset.ir);
-      if (aba.dataset.ir === 'contar') ui.focar(ui.campoEmUso());
+      if (aba.dataset.ir === 'contar' && !(recontando() && !alvo)) ui.focar(ui.campoEmUso());
     });
   }
   // Outra aba do app alterou a lista
@@ -615,8 +606,7 @@ const iniciar = seguro(async () => {
 
   produtos.carregarCache();
   fila.carregarFila();
-  redesenhar();
-  ui.focar(el.codigo);
+  proximoItem();
 
   const migrados = dados.migrarLegado();
   const interrompidos = await motor.recuperarEnvioInterrompido();

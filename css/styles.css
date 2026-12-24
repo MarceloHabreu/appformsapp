@@ -129,24 +129,51 @@ main { flex: 1; display: flex; min-height: 0; }
 .modo input:disabled:not(:checked) + span { opacity: .5; }
 .modo input:focus-visible + span { outline: 3px solid var(--azul-medio); outline-offset: 2px; }
 
-/* Fila de recontagem: a barra amarela-clara também sinaliza que o modo mudou */
-.barra-fila { display: flex; align-items: center; margin-bottom: 8px; border-radius: 8px; background: #fff3c9; box-shadow: inset 0 0 0 2px var(--amarelo); }
-.fila-abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 5px 0 5px 12px; border: 0; background: none; text-align: left; line-height: 1.25; }
-.fila-abrir svg { flex: none; }
-.fila-abrir strong, .fila-abrir small { display: block; }
-.fila-abrir small { font-size: .85rem; color: var(--texto-2); }
-.fila-abrir small.erro, .resumo.erro { color: var(--vermelho); font-weight: 600; }
-.barra-fila .btn-icone:disabled { opacity: .4; }
-.rodadas { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
-.rodadas button { min-height: 44px; padding: 0 16px; border: 2px solid var(--linha); border-radius: 8px; background: none; font-weight: 600; }
+/* Recontagem: primeiro a lista de produtos (sem teclado), depois a contagem do escolhido */
+[data-passo="lista"] .campo-codigo, [data-passo="lista"] .campo-contagem, [data-passo="lista"] .teclado { display: none; }
+[data-modo="recontagem"][data-passo="contar"] :is(.modo, .campo-codigo, .campo-deposito) { display: none; }
+
+.alvo { margin-bottom: 8px; padding: 10px 4px 2px 14px; border-radius: 8px; background: var(--papel); border-left: 6px solid var(--amarelo); }
+.alvo strong { display: block; padding-right: 10px; font-size: 1.15rem; line-height: 1.25; overflow-wrap: anywhere; }
+.alvo > div { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.alvo span { font-size: .92rem; line-height: 1.25; color: var(--texto-2); }
+.alvo .btn-texto { flex: none; padding: 0 10px; color: var(--azul-medio); }
+
+.fila-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.fila-topo h2 { font-size: 1.2rem; line-height: 1.25; }
+.fila-topo p { font-size: .9rem; color: var(--texto-2); }
+.fila-topo p.erro { color: var(--vermelho); font-weight: 600; }
+.fila-topo .btn-icone { background: var(--papel); color: var(--azul); border: 2px solid var(--linha); }
+.fila-topo .btn-icone:disabled { opacity: .45; }
+.painel-fila progress { height: 8px; margin: 8px 0 12px; }
+.painel-fila .resumo { margin: 12px 0 8px; }
+
+.rodadas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.rodadas button { flex: 1 1 auto; min-height: 44px; padding: 0 14px; border: 2px solid var(--linha); border-radius: 8px; background: var(--papel); font-weight: 600; }
 .rodadas button[aria-pressed="true"] { border-color: var(--azul); background: var(--azul); color: #fff; }
-.resultados button:disabled { color: var(--texto-2); }
-.fila-feito { display: block; color: var(--verde); font-weight: 600; overflow-wrap: anywhere; }
+
+.painel-fila .filtro { margin-bottom: 12px; }
+.fila-lista { display: grid; gap: 8px; }
+.fila-titulo { margin-top: 10px; font-size: .95rem; font-weight: 600; color: var(--texto-2); }
+.fila-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 64px; padding: 11px 10px 11px 14px; border: 0; border-radius: 8px; background: var(--papel); text-align: left; }
+.fila-item:not(:disabled):active { background: #dce8f3; }
+.fila-textos { flex: 1; min-width: 0; }
+.fila-textos strong { display: block; font-size: 1.08rem; line-height: 1.3; overflow-wrap: anywhere; }
+.fila-textos span { display: block; margin-top: 2px; font-size: .95rem; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.fila-item svg { flex: none; color: var(--azul-medio); }
+/* Já recontado: recua para o fundo e deixa os pendentes em primeiro plano */
+.fila-item.feito { min-height: 0; background: none; box-shadow: inset 0 0 0 1px var(--linha); }
+.fila-item.feito strong { color: var(--texto-2); font-weight: 600; font-size: 1rem; }
+.fila-item.feito svg, .fila-textos .fila-feito { color: var(--verde); }
+.fila-textos .fila-feito { font-weight: 700; overflow-wrap: anywhere; }
+
+.fila-ajuda { margin: 16px 0 6px; font-size: .92rem; color: var(--texto-2); }
+.fila-ajuda button { display: inline; padding: 6px 0; border: 0; background: none; color: var(--azul-medio); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .selo-rodada { padding: 0 8px; border-radius: 5px; background: #ffe49a; color: var(--texto); font-weight: 600; font-size: .85rem; }
 
 .campo { margin-bottom: 8px; }
 .campo label { display: block; margin-bottom: 3px; font-size: .9rem; font-weight: 600; color: var(--texto-2); }
-.campo input, .campo textarea, .campo select, #termo {
+.campo input, .campo textarea, .campo select, #termo, .filtro {
   width: 100%;
   min-height: 50px;
   padding: 6px 12px;
@@ -160,7 +187,7 @@ main { flex: 1; display: flex; min-height: 0; }
 #contagem { display: block; font-size: 1.7rem; line-height: 1.25; letter-spacing: .01em; resize: none; overflow: hidden; overflow-wrap: anywhere; }
 #contagem.longa { font-size: 1.4rem; line-height: 1.3; }
 .campo input::placeholder, .campo textarea::placeholder { color: #73818f; font-weight: 400; }
-.campo input:focus, .campo textarea:focus, #termo:focus { outline: none; border-color: var(--azul-medio); box-shadow: 0 0 0 3px #1c5a9640; }
+.campo input:focus, .campo textarea:focus, #termo:focus, .filtro:focus { outline: none; border-color: var(--azul-medio); box-shadow: 0 0 0 3px #1c5a9640; }
 .campo input.invalido, .campo textarea.invalido { border-color: var(--vermelho); }
 
 .linha-codigo { display: flex; gap: 8px; }
@@ -170,7 +197,6 @@ main { flex: 1; display: flex; min-height: 0; }
 .descricao { min-height: 1.35em; margin-top: 3px; font-size: .95rem; color: var(--texto-2); overflow-wrap: anywhere; }
 .descricao.ok { color: var(--verde); font-weight: 600; }
 .descricao.erro { color: var(--vermelho); font-weight: 600; }
-.descricao.alerta { color: #7a4a00; font-weight: 600; }
 
 .aviso-edicao {
   display: flex;
@@ -379,7 +405,6 @@ progress::-moz-progress-bar { background: var(--verde); }
   .campo { margin-bottom: 4px; }
   .modo { margin-bottom: 6px; }
   .modo span { min-height: 38px; }
-  .barra-fila { margin-bottom: 4px; }
   .campo-deposito { display: flex; align-items: center; gap: 10px; }
   .campo-deposito label { margin: 0; }
   .campo-deposito select { flex: 1; min-width: 0; }
@@ -387,6 +412,12 @@ progress::-moz-progress-bar { background: var(--verde); }
   .campo input, .campo select, .btn-pesquisar { min-height: 46px; }
   #contagem { min-height: 46px; padding-block: 4px; }
   .descricao { margin-top: 1px; }
+}
+/* Sem teclado sobra altura: o depósito usa a largura toda e mostra quantos faltam */
+@media (max-width: 899px) {
+  [data-passo="lista"] .campo-deposito { display: block; }
+  [data-passo="lista"] .campo-deposito label { margin-bottom: 3px; }
+  [data-passo="lista"] .campo-deposito select { width: 100%; font-size: 1rem; }
 }
 /* Celular deitado: teclado ao lado do formulário */
 @media (max-width: 899px) and (max-height: 460px) and (orientation: landscape) {

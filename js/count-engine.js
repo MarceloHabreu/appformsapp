@@ -84,7 +84,7 @@ export function motivoLinhaInvalida(linha) {
   if (!codigoValido(codigo)) return 'código inválido';
   const motivo = motivoContagemInvalida(contagem);
   if (motivo) return `contagem inválida (${motivo})`;
-  if (campos === 6 && !/^[1-9]\d{0,2}$/.test(rodada)) return 'rodada inválida';
+  if (campos === 6 && !/^[1-9]\d{0,2}$/.test(rodada)) return 'número da recontagem inválido';
   return '';
 }
 
@@ -241,7 +241,7 @@ function observacaoDaFila(lote, dados) {
   const esperados = contarPendentes(lote.itens.map((i) => chaveDaLinha(i.linha)));
   const faltou = esperados - (dados.updatedFila ?? 0);
   return faltou > 0
-    ? `${faltou} de ${esperados} itens já não estavam pendentes na fila. Outro aparelho pode ter enviado antes.`
+    ? `${faltou} de ${esperados} produtos já não estavam pendentes. Outro aparelho pode ter enviado antes.`
     : '';
 }
 

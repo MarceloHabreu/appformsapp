@@ -11,12 +11,13 @@
   <link rel="stylesheet" href="css/styles.css">
   <script type="module" src="js/app.js"></script>
 </head>
-<body data-tela="contar">
+<body data-tela="contar" data-passo="contar">
   <svg hidden>
     <symbol id="i-lupa" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
     <symbol id="i-atualizar" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-3.6L3.5 9.5M3.5 4v5.5H9M4 13a8 8 0 0 0 14.5 3.6l2-2.1M20.5 20v-5.5H15"/></symbol>
-    <symbol id="i-lista" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="i-seta" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-certo" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-lixo" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></symbol>
     <symbol id="i-fechar" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-apagar" viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5"/></symbol>
@@ -51,15 +52,15 @@
             <select id="deposito"></select>
           </div>
 
-          <div id="barraFila" class="barra-fila" hidden>
-            <button type="button" id="btnFila" class="fila-abrir">
-              <svg><use href="#i-lista"/></svg>
-              <span><strong id="filaResumo"></strong><small id="filaInfo"></small></span>
-            </button>
-            <button type="button" id="btnAtualizarFila" class="btn-icone" aria-label="Atualizar fila"><svg><use href="#i-atualizar"/></svg></button>
+          <div id="alvo" class="alvo" hidden>
+            <strong id="alvoNome"></strong>
+            <div>
+              <span id="alvoInfo"></span>
+              <button type="button" id="btnTrocarProduto" class="btn-texto">Trocar</button>
+            </div>
           </div>
 
-          <div class="campo">
+          <div class="campo campo-codigo">
             <label for="codigo">Código do produto</label>
             <div class="linha-codigo">
               <input id="codigo" type="text" inputmode="none" enterkeyhint="next" autocapitalize="off" spellcheck="false" aria-describedby="descricao">
@@ -68,7 +69,7 @@
             <p id="descricao" class="descricao" aria-live="polite"></p>
           </div>
 
-          <div class="campo">
+          <div class="campo campo-contagem">
             <label for="contagem">Contagem</label>
             <textarea id="contagem" rows="1" inputmode="none" enterkeyhint="done" autocapitalize="off" spellcheck="false" placeholder="52p+1k+3+0.2" aria-describedby="dicaContagem"></textarea>
             <p id="dicaContagem" class="descricao" aria-live="polite"></p>
@@ -77,6 +78,22 @@
         </form>
 
         <button type="button" id="ultimoItem" class="ultimo" hidden></button>
+
+        <section id="painelFila" class="painel-fila" aria-label="Produtos para recontagem" hidden>
+          <div class="fila-topo">
+            <div>
+              <h2 id="filaResumo"></h2>
+              <p id="filaInfo"></p>
+            </div>
+            <button type="button" id="btnAtualizarFila" class="btn-icone" aria-label="Atualizar lista"><svg><use href="#i-atualizar"/></svg></button>
+          </div>
+          <progress id="filaProgresso" aria-label="Produtos já recontados" hidden></progress>
+          <div id="filaRodadas" class="rodadas" role="group" aria-label="Recontagem" hidden></div>
+          <input id="filaFiltro" class="filtro" type="text" inputmode="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Filtrar por nome ou código" aria-label="Filtrar produtos" hidden>
+          <p id="filaTexto" class="resumo" aria-live="polite"></p>
+          <ul id="filaLista" class="fila-lista"></ul>
+          <p class="fila-ajuda">Produto fora desta lista? Inclua na aba Recontagem_Fila ou <button type="button" id="btnIrContagem">use o modo Contagem</button>.</p>
+        </section>
       </div>
 
       <div id="teclado" class="teclado" role="group" aria-label="Teclado da contagem">
@@ -122,16 +139,6 @@
     <input id="termo" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nome ou código" aria-label="Nome ou código do produto">
     <p id="resumoPesquisa" class="resumo" aria-live="polite"></p>
     <ul id="resultados" class="resultados"></ul>
-  </dialog>
-
-  <dialog id="dlgFila" class="dlg dlg-alto" aria-labelledby="tituloFila">
-    <div class="dlg-topo">
-      <h2 id="tituloFila">Fila de recontagem</h2>
-      <button type="button" class="btn-icone" data-fechar aria-label="Fechar"><svg><use href="#i-fechar"/></svg></button>
-    </div>
-    <div id="filaRodadas" class="rodadas" role="group" aria-label="Rodada" hidden></div>
-    <p id="filaTexto" class="resumo" aria-live="polite"></p>
-    <ul id="filaLista" class="resultados"></ul>
   </dialog>
 
   <dialog id="dlgMenu" class="dlg" aria-labelledby="tituloMenu">

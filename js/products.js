@@ -7,7 +7,7 @@ let produtos = [];
 let porCodigo = new Map();
 let atualizadoEm = null;
 
-const semAcento = (texto) =>
+export const semAcento = (texto) =>
   texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Formato único em todo o app: [{ codigo: string, descricao: string }] */

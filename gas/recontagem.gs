@@ -142,7 +142,10 @@ function saveRecontagem(data, batchId) {
     var updatedFila = 0;
     var aviso = "";
     try {
-      updatedFila = marcarFilaEnviada_(linhas);
+      var marcacao = marcarFilaEnviada_(linhas);
+      updatedFila = marcacao.atualizadas;
+      // Em lote repetido é normal não haver o que marcar: a primeira tentativa já marcou.
+      if (gravadoAntes === null) aviso = textoNaoMarcados_(marcacao.naoMarcados);
     } catch (erro) {
       console.error("Recontagem gravada, mas a fila não foi atualizada:", erro);
       aviso = "As respostas foram gravadas, mas o status da fila não foi atualizado: " + mensagemErro_(erro);
@@ -159,23 +162,104 @@ function saveRecontagem(data, batchId) {
   }
 }
 
-/** Troca "pendente" por "enviado" só nas células de status dos itens recebidos. */
+/**
+ * Troca "pendente" por "enviado" só nas células de status dos itens recebidos e relê a
+ * aba para confirmar. Devolve quantas linhas mudaram e, para cada item que não foi
+ * marcado, o motivo.
+ */
 function marcarFilaEnviada_(linhas) {
-  var recebidos = {};
-  linhas.forEach(function (campos) {
-    recebidos[chaveFila_(depositoPadrao_(campos[2]), semZerosAEsquerda_(campos[3]), Number(campos[5]))] = true;
-  });
-
   var fila = lerFila_();
-  var linhasDaFila = fila.itens
-    .filter(function (item) { return !item.problema && item.status === "pendente" && recebidos[item.chave]; })
-    .map(function (item) { return item.linha; });
-
-  linhasDaFila.forEach(function (linha) {
-    fila.sheet.getRange(linha, fila.colunaStatus).setValue("enviado");
+  var porChave = {};
+  fila.itens.forEach(function (item) {
+    if (!item.problema) (porChave[item.chave] = porChave[item.chave] || []).push(item);
   });
-  if (linhasDaFila.length) SpreadsheetApp.flush();
-  return linhasDaFila.length;
+
+  var alvos = {};
+  var naoMarcados = [];
+  linhas.forEach(function (campos) {
+    var deposito = depositoPadrao_(campos[2]);
+    var codigo = semZerosAEsquerda_(campos[3]);
+    var chave = chaveFila_(deposito, codigo, Number(campos[5]));
+    if (alvos[chave]) return;
+
+    var naFila = porChave[chave] || [];
+    var pendentes = naFila.filter(function (item) { return item.status === "pendente"; });
+    var nome = codigo + " (dep. " + deposito + ", recontagem " + Number(campos[5]) + ")";
+    if (pendentes.length) {
+      alvos[chave] = { nome: nome, linhas: pendentes.map(function (item) { return item.linha; }) };
+    } else {
+      naoMarcados.push(nome + (naFila.length ? ": já estava '" + naFila[0].status + "'" : ": não está na fila"));
+    }
+  });
+
+  var chaves = Object.keys(alvos);
+  chaves.forEach(function (chave) {
+    alvos[chave].linhas.forEach(function (linha) {
+      escreverEnviado_(fila.sheet.getRange(linha, fila.colunaStatus));
+    });
+  });
+  if (!chaves.length) return { atualizadas: 0, naoMarcados: naoMarcados };
+  SpreadsheetApp.flush();
+
+  // Confere na própria planilha se a troca aconteceu.
+  var statusAgora = {};
+  lerFila_().itens.forEach(function (item) { statusAgora[item.linha] = item.status; });
+  var atualizadas = 0;
+  chaves.forEach(function (chave) {
+    alvos[chave].linhas.forEach(function (linha) {
+      if (statusAgora[linha] === "enviado") atualizadas++;
+      else naoMarcados.push(alvos[chave].nome + ": a linha " + linha + " não aceitou a mudança");
+    });
+  });
+  return { atualizadas: atualizadas, naoMarcados: naoMarcados };
+}
+
+/** Escreve "enviado" do jeito que o menu suspenso da célula aceita ("Enviado", "ENVIADO"...). */
+function escreverEnviado_(celula) {
+  var texto = "enviado";
+  var regra = celula.getDataValidation();
+  if (regra && regra.getCriteriaType() === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) {
+    regra.getCriteriaValues()[0].forEach(function (opcao) {
+      if (normalizarTexto_(opcao) === "enviado") texto = opcao;
+    });
+  }
+  celula.setValue(texto);
+}
+
+function textoNaoMarcados_(naoMarcados) {
+  if (!naoMarcados.length) return "";
+  var mostrar = naoMarcados.slice(0, 5).join("; ");
+  var resto = naoMarcados.length > 5 ? " e mais " + (naoMarcados.length - 5) : "";
+  return "Gravado, mas o status da fila não mudou em: " + mostrar + resto + ".";
+}
+
+/**
+ * Execute pelo editor se houver itens já respondidos que continuam "pendente".
+ * Marca como "enviado" os itens da fila que já têm resposta na aba Recontagem.
+ */
+function corrigirStatusFila() {
+  var sheet = obterAbaRecontagem_();
+  var total = sheet.getLastRow() - 1;
+  if (total < 1) {
+    Logger.log("A aba Recontagem ainda não tem respostas.");
+    return;
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(ESPERA_LOCK_MS);
+  try {
+    var respostas = sheet.getRange(2, 1, total, CABECALHO_RECONTAGEM.length).getValues();
+    var antes = {};
+    lerFila_().itens.forEach(function (item) { if (item.status === "pendente") antes[item.chave] = true; });
+    var pendentes = respostas.filter(function (c) {
+      return antes[chaveFila_(depositoPadrao_(c[2]), semZerosAEsquerda_(c[3]), Number(c[5]))];
+    });
+    var marcacao = marcarFilaEnviada_(pendentes);
+    Logger.log("Respostas: " + total + " | Itens corrigidos na fila: " + marcacao.atualizadas);
+    marcacao.naoMarcados.forEach(function (texto) { Logger.log("Não mudou: " + texto); });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function obterAbaRecontagem_() {

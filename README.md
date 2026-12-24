@@ -68,7 +68,10 @@ Quando a confirmação se perde, o app reenvia com o mesmo `batchId` e o GAS nã
 | `Recontagem` | `data`, `hora`, `deposito`, `codigo`, `contagem`, `rodada` |
 
 Inclua os itens divergentes em `Recontagem_Fila` com status `pendente`. Quando a resposta chega, ela é gravada em
-`Recontagem` e as linhas com o mesmo depósito, código e rodada passam para `enviado`. Um código fora da fila também
-pode ser recontado: a resposta é gravada e a fila não muda.
+`Recontagem` e as linhas com o mesmo depósito, código e rodada passam para `enviado`. No app, a coluna `rodada`
+aparece como "Recontagem 1", "Recontagem 2" etc. Só produtos da fila podem ser recontados; os demais vão pelo modo Contagem.
+
+O script relê a fila depois de marcar e avisa no app se algum status não mudou. Se houver itens já respondidos que
+continuam `pendente`, execute `corrigirStatusFila` pelo editor do Apps Script.
 
 A regra da contagem está em `js/count-engine.js` e em `gas/envio.gs`. Se mudar, mude nos dois.
