@@ -62,6 +62,8 @@ function motivoCodigoRecusado(codigo) {
   return '';
 }
 
+const textoExpressaoInvalida = (motivo) => `Expressão inválida: ${motivo}${motivo.endsWith('.') ? '' : '.'}`;
+
 function recusar(campo, mensagem) {
   ui.marcarInvalido(campo, true);
   if (campo === el.codigo) ui.mostrarDescricao(mensagem, 'erro');
@@ -82,10 +84,9 @@ function confirmarCampo() {
     return undefined;
   }
 
-  const contagem = el.contagem.value.trim();
-  if (!motor.contagemValida(contagem)) {
-    return recusar(el.contagem, contagem ? 'Formato inválido. Exemplo: 52p+1k+3+0.2' : 'Digite a contagem.');
-  }
+  const contagem = ui.lerContagem();
+  const erro = motor.motivoContagemInvalida(contagem);
+  if (erro) return recusar(el.contagem, contagem ? textoExpressaoInvalida(erro) : 'Digite a contagem.');
   return salvarItem(motor.montarLinha(el.deposito.value, codigo, contagem));
 }
 
@@ -134,7 +135,7 @@ const editar = seguro(async (id) => {
   editandoId = id;
   el.deposito.value = deposito;
   el.codigo.value = codigo;
-  el.contagem.value = contagem;
+  ui.definirContagem(contagem);
   atualizarDescricao();
   mostrarJaContado();
   ui.marcarInvalido(el.contagem, false);
@@ -306,15 +307,21 @@ const enviar = seguro(async () => {
     redesenhar();
   }
 
-  ui.mostrarResultado(resultado);
+  // O lembrete do grupo só existe quando todos os lotes foram confirmados.
+  const avisos = resultado.falhas.length ? null : motor.montarAvisos(dados.lerItens());
+  ui.mostrarResultado(resultado, avisos);
   if (resultado.falhas.length) {
     ui.irPara('itens');
     ui.vibrar(200);
     return;
   }
+  motor.marcarAvisados();
   const limpar = await ui.confirmar({
-    titulo: `${ui.plural(resultado.confirmados, 'item gravado', 'itens gravados')} na planilha`,
-    linhas: ['O servidor confirmou todos os lotes. Limpar os itens enviados e começar uma nova contagem?'],
+    titulo: 'Contagem enviada com sucesso!',
+    destaque: ui.criarLembrete(avisos),
+    linhas: [
+      `${ui.plural(resultado.confirmados, 'item gravado', 'itens gravados')} na planilha. Limpar os itens enviados e começar uma nova contagem?`,
+    ],
     sim: 'Limpar enviados',
     nao: 'Manter na lista',
   });
@@ -386,15 +393,12 @@ function ligarFormulario() {
   el.codigo.addEventListener('input', () => { atualizarDescricao(); ui.mostrarDica(); });
   el.codigo.addEventListener('focus', () => el.codigo.select());
   el.contagem.addEventListener('input', () => {
-    // Teclado físico: aceita maiúsculas e vírgula, mas grava no mesmo formato de sempre.
-    const limpo = el.contagem.value.toLowerCase().replace(/,/g, '.').replace(/[^0-9pk+.]/g, '');
-    if (limpo !== el.contagem.value) {
-      const cursor = el.contagem.selectionStart - (el.contagem.value.length - limpo.length);
-      el.contagem.value = limpo;
-      el.contagem.setSelectionRange(cursor, cursor);
-    }
-    ui.marcarInvalido(el.contagem, false);
-    mostrarJaContado();
+    ui.formatarContagem();
+    // Enquanto digita, só acusa o que já não tem como ficar correto ("5p+" ainda pode).
+    const motivo = motor.motivoContagemInvalida(ui.lerContagem(), { digitando: true });
+    ui.marcarInvalido(el.contagem, Boolean(motivo));
+    if (motivo) ui.mostrarDica(textoExpressaoInvalida(motivo), 'erro');
+    else mostrarJaContado();
   });
   el.deposito.addEventListener('change', () => {
     if (!editandoId) dados.salvarDeposito(el.deposito.value);

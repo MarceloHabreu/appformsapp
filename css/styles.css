@@ -35,7 +35,7 @@ body {
 
 h1, h2, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; }
 svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -123,7 +123,7 @@ main { flex: 1; display: flex; min-height: 0; }
 /* ---------- Formulário ---------- */
 .campo { margin-bottom: 8px; }
 .campo label { display: block; margin-bottom: 3px; font-size: .9rem; font-weight: 600; color: var(--texto-2); }
-.campo input, .campo select, #termo {
+.campo input, .campo textarea, .campo select, #termo {
   width: 100%;
   min-height: 50px;
   padding: 6px 12px;
@@ -132,11 +132,13 @@ main { flex: 1; display: flex; min-height: 0; }
   background: var(--papel);
 }
 .campo select { font-weight: 600; font-size: 1.05rem; }
-.campo input { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-#contagem { font-size: 1.7rem; letter-spacing: .01em; }
-.campo input::placeholder { color: #73818f; font-weight: 400; }
-.campo input:focus, #termo:focus { outline: none; border-color: var(--azul-medio); box-shadow: 0 0 0 3px #1c5a9640; }
-.campo input.invalido { border-color: var(--vermelho); }
+.campo input, .campo textarea { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Cresce com o texto; a quebra acontece depois de cada '+' (ver ui.js) */
+#contagem { display: block; font-size: 1.7rem; line-height: 1.25; letter-spacing: .01em; resize: none; overflow: hidden; overflow-wrap: anywhere; }
+#contagem.longa { font-size: 1.4rem; line-height: 1.3; }
+.campo input::placeholder, .campo textarea::placeholder { color: #73818f; font-weight: 400; }
+.campo input:focus, .campo textarea:focus, #termo:focus { outline: none; border-color: var(--azul-medio); box-shadow: 0 0 0 3px #1c5a9640; }
+.campo input.invalido, .campo textarea.invalido { border-color: var(--vermelho); }
 
 .linha-codigo { display: flex; gap: 8px; }
 .linha-codigo input { flex: 1; min-width: 0; }
@@ -248,6 +250,14 @@ main { flex: 1; display: flex; min-height: 0; }
 .painel-envio strong { display: block; font-size: 1.05rem; }
 .painel-envio li { margin-top: 6px; }
 .painel-envio p { margin-top: 6px; }
+/* Lembrete para o grupo, no painel e na janela de sucesso */
+.lembrete { margin: 8px 0 12px; padding: 10px 12px; border-radius: 8px; background: #fff3c9; color: var(--texto); }
+.lembrete p, .lembrete ul { margin: 0; }
+.lembrete p + p, .lembrete ul + p { margin-top: 8px; }
+.lembrete ul li { margin-top: 4px; padding: 0; border: 0; font-size: 1.1rem; font-weight: 700; }
+.lembrete-depositos { font-size: .92rem; }
+.lembrete-depositos span { white-space: nowrap; }
+.painel-envio .lembrete { margin-bottom: 0; }
 progress { display: block; width: 100%; height: 14px; margin: 10px 0 0; border: 0; border-radius: 7px; background: #cfdae5; overflow: hidden; appearance: none; }
 progress::-webkit-progress-bar { background: #cfdae5; }
 progress::-webkit-progress-value { background: var(--verde); transition: width .3s; }
@@ -348,6 +358,7 @@ progress::-moz-progress-bar { background: var(--verde); }
   .campo:first-child select { flex: 1; min-width: 0; }
   .campo label { margin-bottom: 1px; }
   .campo input, .campo select, .btn-pesquisar { min-height: 46px; }
+  #contagem { min-height: 46px; padding-block: 4px; }
   .descricao { margin-top: 1px; }
 }
 /* Celular deitado: teclado ao lado do formulário */

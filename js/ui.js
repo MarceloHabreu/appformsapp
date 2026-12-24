@@ -90,13 +90,14 @@ for (const dlg of document.querySelectorAll('dialog')) {
 
 /**
  * Pergunta ao operador. Resolve com null (fechou/cancelou) ou { marcado }.
- * linhas: textos dos parágrafos; detalhes: textos em lista.
+ * linhas: textos dos parágrafos; destaque: elemento logo abaixo do título; detalhes: textos em lista.
  */
-export function confirmar({ titulo, linhas = [], detalhes = [], sim, nao = 'Cancelar', perigo = false, opcao = '' }) {
+export function confirmar({ titulo, destaque = null, linhas = [], detalhes = [], sim, nao = 'Cancelar', perigo = false, opcao = '' }) {
   esconderToast();
   const dlg = $('dlgConfirmar');
   $('tituloConfirmar').textContent = titulo;
   $('textoConfirmar').replaceChildren(
+    ...(destaque ? [destaque] : []),
     ...linhas.map((t) => criar('p', { textContent: t })),
     ...(detalhes.length ? [criar('ul', {}, ...detalhes.map((t) => criar('li', { textContent: t })))] : []),
   );
@@ -144,9 +145,49 @@ export function marcarInvalido(campo, invalido) {
   campo.setAttribute('aria-invalid', String(invalido));
 }
 
+// ---------- Campo de contagem ----------
+// Depois de cada '+' vai um espaço de largura zero, que só permite a quebra de linha
+// ali: assim "12p" nunca aparece partido em "1" e "2p". Ele existe apenas na tela;
+// lerContagem() devolve o texto exato que o conferente digitou.
+
+const QUEBRA = '\u200B';
+const semQuebras = (texto) => texto.replaceAll(QUEBRA, '');
+const comQuebras = (texto) => texto.replaceAll('+', `+${QUEBRA}`);
+
+export const lerContagem = () => semQuebras(el.contagem.value);
+
+export function definirContagem(texto) {
+  el.contagem.value = comQuebras(texto);
+  ajustarAltura();
+}
+
+/** Teclado físico: aceita maiúsculas e vírgula. O resto fica visível para a validação apontar. */
+export function formatarContagem() {
+  const campo = el.contagem;
+  const cursor = semQuebras(campo.value.slice(0, campo.selectionStart));
+  const texto = lerContagem().toLowerCase().replaceAll(',', '.');
+  const formatado = comQuebras(texto);
+  if (formatado !== campo.value) {
+    campo.value = formatado;
+    // Logo após um '+', o cursor fica antes da quebra invisível.
+    const posicao = comQuebras(cursor).length - (cursor.endsWith('+') ? 1 : 0);
+    campo.setSelectionRange(posicao, posicao);
+  }
+  ajustarAltura();
+}
+
+function ajustarAltura() {
+  const campo = el.contagem;
+  campo.classList.toggle('longa', lerContagem().length > 14);
+  campo.style.height = 'auto';
+  if (!campo.scrollHeight) return; // tela oculta: focar() ajusta quando ela aparecer
+  campo.style.height = `${campo.scrollHeight + campo.offsetHeight - campo.clientHeight}px`;
+}
+window.addEventListener('resize', ajustarAltura);
+
 export function limparFormulario() {
   el.codigo.value = '';
-  el.contagem.value = '';
+  definirContagem('');
   mostrarDescricao();
   mostrarDica();
   marcarInvalido(el.codigo, false);
@@ -167,7 +208,7 @@ export function mostrarUltimo(item, aoTocar) {
   const { codigo, contagem, hora } = separarLinha(item.linha);
   botao.replaceChildren(
     'Último: ',
-    criar('b', { textContent: `${nomeProduto(codigo) || codigo} = ${contagem}` }),
+    criar('b', { textContent: `${nomeProduto(codigo) || codigo} = ${comQuebras(contagem)}` }),
     ` às ${hora.slice(0, 5)}. Toque para corrigir.`,
   );
   botao.onclick = () => aoTocar(item.id);
@@ -178,10 +219,14 @@ export function mostrarUltimo(item, aoTocar) {
 let campoAtivo = el.codigo;
 export const campoEmUso = () => campoAtivo;
 
+/** Em telas baixas, traz o campo e a mensagem dele para cima do teclado. */
+const manterVisivel = (campo) => campo.closest('.campo').scrollIntoView({ block: 'nearest' });
+
 export function focar(campo) {
   campoAtivo = campo;
   campo.focus({ preventScroll: true });
-  campo.closest('.campo').scrollIntoView({ block: 'nearest' }); // telas baixas
+  if (campo === el.contagem) ajustarAltura();
+  manterVisivel(campo);
   ajustarTeclado();
 }
 
@@ -204,9 +249,13 @@ function escreverNoCampo(texto) {
   }
   let de = campo.selectionStart;
   const ate = campo.selectionEnd;
-  if (texto === '' && de === ate) de = Math.max(0, de - 1);
+  if (texto === '' && de === ate) {
+    if (campo.value[de - 1] === QUEBRA) de -= 1; // apaga o '+' junto com a quebra invisível
+    de = Math.max(0, de - 1);
+  }
   campo.setRangeText(texto, de, ate, 'end');
   campo.dispatchEvent(new Event('input', { bubbles: true }));
+  manterVisivel(campo);
 }
 
 export function ligarTeclado(aoConfirmar) {
@@ -221,6 +270,15 @@ export function ligarTeclado(aoConfirmar) {
     if (botao.dataset.tecla) escreverNoCampo(botao.dataset.tecla);
     else if (botao.dataset.acao === 'apagar') escreverNoCampo('');
     else aoConfirmar();
+  });
+  el.contagem.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault(); // no campo de várias linhas, Enter confirma em vez de pular linha
+      aoConfirmar();
+    } else if (e.key === 'Backspace' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      escreverNoCampo('');
+    }
   });
   for (const campo of [el.codigo, el.contagem]) {
     campo.addEventListener('focus', () => { campoAtivo = campo; ajustarTeclado(); });
@@ -317,7 +375,7 @@ function desenharItem(item) {
       'span',
       { className: 'item-topo' },
       criar('span', { className: 'item-nome', textContent: nome || 'Produto fora da lista atual' }),
-      criar('span', { className: 'item-contagem', textContent: contagem }),
+      criar('span', { className: 'item-contagem', textContent: comQuebras(contagem ?? '') }),
     ),
     criar('span', { className: 'item-codigo', textContent: `Código ${codigo}` }),
     criar(
@@ -400,13 +458,50 @@ export function mostrarProgresso({ lote, lotes, confirmados, total }) {
   );
 }
 
-export function mostrarResultado({ total, confirmados, falhas, interrompido }) {
+/** "Rótulo: 01-PICKING, 01-REPACK", sem partir um nome de depósito no meio. */
+function linhaDepositos(rotulo, lista) {
+  const p = criar('p', { className: 'lembrete-depositos', textContent: `${rotulo}: ` });
+  lista.forEach((d, i) => {
+    if (i) p.append(' ');
+    p.append(criar('span', { textContent: (NOMES_DEPOSITO.get(d) ?? d) + (i < lista.length - 1 ? ',' : '') }));
+  });
+  return p;
+}
+
+/** Lembrete do que informar no grupo, montado a partir de motor.montarAvisos(). */
+export function criarLembrete({ mensagens, faltando, depositos, geral }) {
+  const caixa = criar('div', { className: 'lembrete' });
+  if (mensagens.length) {
+    caixa.append(
+      criar('p', { textContent: 'Informe no grupo:' }),
+      criar('ul', {}, ...mensagens.map((m) => criar('li', { textContent: m }))),
+    );
+  }
+  if (geral) {
+    caixa.append(
+      criar('p', {
+        textContent: mensagens.length
+          ? 'Informe também os outros depósitos conferidos.'
+          : 'Lembre-se de informar no grupo os depósitos conferidos.',
+      }),
+    );
+  }
+  caixa.append(linhaDepositos('Depósitos neste envio', depositos));
+  for (const f of faltando) {
+    caixa.append(linhaDepositos(`Para completar o ${f.nome} neste aparelho, falta`, f.depositos));
+  }
+  return caixa;
+}
+
+export function mostrarResultado({ total, confirmados, falhas, interrompido }, avisos) {
   const painel = $('painelEnvio');
   painel.hidden = false;
   if (!falhas.length) {
     painel.className = 'painel-envio ok';
     painel.replaceChildren(
-      criar('strong', { textContent: `${plural(confirmados, 'item gravado', 'itens gravados')} na planilha` }),
+      criar('strong', { textContent: 'Contagem enviada com sucesso!' }),
+      criar('p', { textContent: `${plural(confirmados, 'item gravado', 'itens gravados')} na planilha` }),
+      criarLembrete(avisos),
     );
     return;
   }

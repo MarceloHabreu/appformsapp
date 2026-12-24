@@ -40,3 +40,11 @@ export const DEPOSITOS = [
   ['100x08', 'CTG_01_AG/VAZIO INVENTÁRIO'],
   ['200x08', 'CTG_02_AG/VAZIO INVENTÁRIO'],
 ];
+
+// Lembretes depois do envio confirmado. O grupo só é anunciado quando todos os
+// depósitos dele foram enviados; os demais casos recebem a mensagem geral.
+export const GRUPOS_AVISO = [
+  { nome: 'Central', depositos: ['1x01', '1x02', '1x03'], mensagem: 'Central contado e enviado com sucesso' },
+  { nome: 'Devolução', depositos: ['06'], mensagem: 'Devolução (dep. 06) contada e enviada com sucesso' },
+  { nome: 'AG', depositos: ['08'], mensagem: 'AG (dep. 08) contado e enviado com sucesso' },
+];

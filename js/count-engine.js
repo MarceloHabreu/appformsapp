@@ -1,6 +1,6 @@
 // Regras da contagem, backup e envio em lotes. Não acessa a tela.
 
-import { URL_GAS, ENVIO } from './config.js';
+import { URL_GAS, ENVIO, GRUPOS_AVISO } from './config.js';
 import { lerItens, alterarItens, novoId, registrarHistorico } from './storage.js';
 
 // ---------- Regra da contagem (igual à v3.9; não alterar) ----------
@@ -8,6 +8,42 @@ import { lerItens, alterarItens, novoId, registrarHistorico } from './storage.js
 const REGEX_CONTAGEM = /^(?:[1-9]\d*[pk]?|0\.[1-9]\d*)(?:\+(?:[1-9]\d*[pk]?|0\.[1-9]\d*))*$/;
 
 export const contagemValida = (contagem) => REGEX_CONTAGEM.test(contagem);
+// Início de uma contagem que ainda pode ficar correta ("5p+", "0."): não é erro enquanto digita.
+const REGEX_EM_DIGITACAO =
+  /^(?:(?:[1-9]\d*[pk]?|0\.[1-9]\d*)\+)*(?:0|0\.|[1-9]\d*[pk]?|0\.[1-9]\d*)?$/;
+
+/**
+ * Explica por que a contagem foi recusada; texto vazio quando ela está correta.
+ * Quem decide é sempre REGEX_CONTAGEM: aqui só se escolhe a mensagem.
+ */
+export function motivoContagemInvalida(contagem, { digitando = false } = {}) {
+  if (contagemValida(contagem)) return '';
+  if (digitando && REGEX_EM_DIGITACAO.test(contagem)) return '';
+  if (contagem === '') return 'digite a contagem';
+  if (/\s/.test(contagem)) return 'remova os espaços';
+
+  const estranho = contagem.match(/[^0-9pk+.]/u);
+  if (estranho) return `"${estranho[0]}" não é aceito. Use números, p, k, + e 0.`;
+  if (contagem.includes('++')) return "verifique operadores duplicados como '++'";
+  if (contagem.includes('..')) return "verifique pontos duplicados como '..'";
+  if (contagem.startsWith('+')) return "não pode começar com '+'";
+
+  const termo = contagem.split('+').find((t) => t !== '' && !contagemValida(t));
+  if (termo === undefined) return "não pode terminar com '+'";
+  const erro = (texto) => `em "${termo}", ${texto}`;
+  if (termo.startsWith('.')) return erro('falta o 0 antes do ponto, como em 0.5');
+  if (/^[pk]/.test(termo)) return erro(`falta o número antes de "${termo[0]}"`);
+  if (/^\d+[pk]./.test(termo)) return erro(`falta '+' depois de "${termo.match(/[pk]/)[0]}"`);
+  if (/\..*\./.test(termo)) return erro('há mais de um ponto');
+  if (termo.endsWith('.')) return erro('falta o número depois do ponto');
+  if (/^0\.\d+[pk]/.test(termo)) return erro('decimal não aceita p nem k');
+  if (/^0\.0/.test(termo)) return erro('o primeiro número depois do ponto não pode ser 0');
+  if (/^[1-9]\d*\./.test(termo)) return erro('decimal só é aceito começando com 0, como 0.5');
+  if (/^0+[pk]?$/.test(termo)) return erro('a quantidade não pode ser zero');
+  if (termo.startsWith('0')) return erro('remova o zero do início');
+  return erro('verifique o formato');
+}
+
 export const codigoValido = (codigo) => /^\d+$/.test(codigo) && codigo !== '0';
 
 const dois = (n) => String(n).padStart(2, '0');
@@ -33,7 +69,8 @@ export function motivoLinhaInvalida(linha) {
   if (!/^\d{1,2}:\d{2}/.test(hora)) return 'hora inválida';
   if (!/^[0-9A-Za-z]/.test(deposito)) return 'depósito inválido';
   if (!codigoValido(codigo)) return 'código inválido';
-  if (!contagemValida(contagem)) return 'contagem inválida';
+  const motivo = motivoContagemInvalida(contagem);
+  if (motivo) return `contagem inválida (${motivo})`;
   return '';
 }
 
@@ -58,6 +95,38 @@ const comTravaDeEnvio = (tarefa) =>
   navigator.locks
     ? navigator.locks.request('appformsapp-envio', { ifAvailable: true }, (trava) => tarefa(Boolean(trava)))
     : tarefa(true);
+
+/**
+ * O que lembrar o operador de avisar no grupo, depois de um envio confirmado.
+ * "Novos" são os enviados ainda não anunciados: assim, um envio que falhou no meio e
+ * foi completado depois anuncia tudo. O Central considera todos os enviados que
+ * continuam na lista, porque os três depósitos podem ter ido em envios separados.
+ */
+export function montarAvisos(itens) {
+  const enviados = itens.filter((i) => i.status === 'enviado');
+  const depositosDe = (lista) => new Set(lista.map((i) => separarLinha(i.linha).deposito));
+  const sessao = depositosDe(enviados);
+  const novos = depositosDe(enviados.filter((i) => !i.avisado));
+
+  const mensagens = [];
+  const faltando = [];
+  const restantes = new Set(novos);
+  for (const { nome, depositos, mensagem } of GRUPOS_AVISO) {
+    if (!depositos.some((d) => novos.has(d))) continue;
+    const falta = depositos.filter((d) => !sessao.has(d));
+    if (falta.length) {
+      faltando.push({ nome, depositos: falta });
+    } else {
+      mensagens.push(mensagem);
+      for (const d of depositos) restantes.delete(d);
+    }
+  }
+  return { mensagens, faltando, depositos: [...novos], geral: restantes.size > 0 };
+}
+
+export function marcarAvisados() {
+  alterarItens((itens) => itens.map((i) => (i.status === 'enviado' ? { ...i, avisado: true } : i)));
+}
 
 /** App fechado no meio de um envio: esses itens ficam como "sem confirmação". */
 export async function recuperarEnvioInterrompido() {
