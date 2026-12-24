@@ -38,6 +38,7 @@ export function novoId() {
 
 // ---------- Itens da contagem ----------
 // Item: { id, linha, status, loteId, erro }  |  linha: "Data|Hora|Dep|Cod|Contagem"
+// Na recontagem a linha tem um sexto campo, a rodada. É ele que define o destino do item.
 
 export function novoItem(linha) {
   return { id: novoId(), linha, status: 'pendente', loteId: null, erro: '' };
@@ -87,14 +88,21 @@ export function registrarHistorico(linhas) {
 export const lerProdutos = () => ler(CHAVES.produtos, null);
 export const salvarProdutos = (dados) => gravar(CHAVES.produtos, dados);
 
-export const lerDeposito = () => localStorage.getItem(CHAVES.deposito);
-export function salvarDeposito(valor) {
+export const lerFila = () => ler(CHAVES.fila, null);
+export const salvarFila = (dados) => gravar(CHAVES.fila, dados);
+
+function salvarPreferencia(chave, valor) {
   try {
-    localStorage.setItem(CHAVES.deposito, valor);
+    localStorage.setItem(chave, valor);
   } catch {
     // Preferência sem importância para a contagem.
   }
 }
+
+export const lerDeposito = () => localStorage.getItem(CHAVES.deposito);
+export const salvarDeposito = (valor) => salvarPreferencia(CHAVES.deposito, valor);
+export const lerModo = () => (localStorage.getItem(CHAVES.modo) === 'recontagem' ? 'recontagem' : 'contagem');
+export const salvarModo = (valor) => salvarPreferencia(CHAVES.modo, valor);
 
 // ---------- Arquivos ----------
 

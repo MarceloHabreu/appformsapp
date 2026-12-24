@@ -2,6 +2,7 @@
 
 import { URL_GAS, ENVIO, GRUPOS_AVISO } from './config.js';
 import { lerItens, alterarItens, novoId, registrarHistorico } from './storage.js';
+import { chaveFila, contarPendentes, marcarEnviadosNaFila } from './recount.js';
 
 // ---------- Regra da contagem (igual à v3.9; não alterar) ----------
 
@@ -48,29 +49,42 @@ export const codigoValido = (codigo) => /^\d+$/.test(codigo) && codigo !== '0';
 
 const dois = (n) => String(n).padStart(2, '0');
 
-/** Linha gravada na planilha: "dd/mm/aaaa|hh:mm:ss|deposito|codigo|contagem" */
-export function montarLinha(deposito, codigo, contagem, agora = new Date()) {
+/**
+ * Linha gravada na planilha: "dd/mm/aaaa|hh:mm:ss|deposito|codigo|contagem".
+ * Com rodada, a linha é de recontagem e termina em "|rodada".
+ */
+export function montarLinha(deposito, codigo, contagem, agora = new Date(), rodada = null) {
   // Montada à mão porque alguns celulares devolvem toLocaleTimeString em 12 h.
   const data = `${dois(agora.getDate())}/${dois(agora.getMonth() + 1)}/${agora.getFullYear()}`;
   const hora = `${dois(agora.getHours())}:${dois(agora.getMinutes())}:${dois(agora.getSeconds())}`;
-  return [data, hora, deposito, codigo, contagem].join('|');
+  const campos = [data, hora, deposito, codigo, contagem];
+  return (rodada === null ? campos : [...campos, rodada]).join('|');
 }
 
 export function separarLinha(linha) {
-  const [data, hora, deposito, codigo, contagem] = linha.split('|');
-  return { data, hora, deposito, codigo, contagem };
+  const [data, hora, deposito, codigo, contagem, rodada] = linha.split('|');
+  return { data, hora, deposito, codigo, contagem, rodada };
+}
+
+export const tipoDaLinha = (linha) => (linha.split('|').length === 6 ? 'recontagem' : 'contagem');
+
+export function chaveDaLinha(linha) {
+  const { deposito, codigo, rodada } = separarLinha(linha);
+  return chaveFila(deposito, codigo, rodada);
 }
 
 /** Retorna o motivo da recusa, ou texto vazio quando a linha está correta. */
 export function motivoLinhaInvalida(linha) {
-  if (linha.split('|').length !== 5) return 'não tem os 5 campos';
-  const { data, hora, deposito, codigo, contagem } = separarLinha(linha);
+  const campos = linha.split('|').length;
+  if (campos !== 5 && campos !== 6) return 'não tem os 5 campos da contagem nem os 6 da recontagem';
+  const { data, hora, deposito, codigo, contagem, rodada } = separarLinha(linha);
   if (!/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(data)) return 'data inválida';
   if (!/^\d{1,2}:\d{2}/.test(hora)) return 'hora inválida';
   if (!/^[0-9A-Za-z]/.test(deposito)) return 'depósito inválido';
   if (!codigoValido(codigo)) return 'código inválido';
   const motivo = motivoContagemInvalida(contagem);
   if (motivo) return `contagem inválida (${motivo})`;
+  if (campos === 6 && !/^[1-9]\d{0,2}$/.test(rodada)) return 'rodada inválida';
   return '';
 }
 
@@ -101,9 +115,11 @@ const comTravaDeEnvio = (tarefa) =>
  * "Novos" são os enviados ainda não anunciados: assim, um envio que falhou no meio e
  * foi completado depois anuncia tudo. O Central considera todos os enviados que
  * continuam na lista, porque os três depósitos podem ter ido em envios separados.
+ * Recontagens são anunciadas à parte: recontar um item não é contar o depósito.
  */
 export function montarAvisos(itens) {
-  const enviados = itens.filter((i) => i.status === 'enviado');
+  const todosEnviados = itens.filter((i) => i.status === 'enviado');
+  const enviados = todosEnviados.filter((i) => tipoDaLinha(i.linha) === 'contagem');
   const depositosDe = (lista) => new Set(lista.map((i) => separarLinha(i.linha).deposito));
   const sessao = depositosDe(enviados);
   const novos = depositosDe(enviados.filter((i) => !i.avisado));
@@ -121,7 +137,19 @@ export function montarAvisos(itens) {
       for (const d of depositos) restantes.delete(d);
     }
   }
-  return { mensagens, faltando, depositos: [...novos], geral: restantes.size > 0 };
+
+  const recontagens = new Map();
+  for (const { linha } of todosEnviados.filter((i) => !i.avisado && tipoDaLinha(i.linha) === 'recontagem')) {
+    const { deposito, rodada } = separarLinha(linha);
+    recontagens.set(`${deposito}|${rodada}`, { deposito, rodada });
+  }
+  return {
+    mensagens,
+    faltando,
+    depositos: [...novos],
+    geral: restantes.size > 0,
+    recontagens: [...recontagens.values()],
+  };
 }
 
 export function marcarAvisados() {
@@ -157,7 +185,8 @@ export function gerarBackup(linhas, agora = new Date()) {
     nome: `backup_contagem_${carimbo}_${linhas.length}_itens.txt`,
     conteudo:
       `BACKUP_CONTAGEM;${agora.toLocaleString('pt-BR')};TOTAL_ITENS:${linhas.length}\n\n` +
-      `Data|Hora|Dep|Cod|Contagem\n${linhas.join('\n')}`,
+      `Data|Hora|Dep|Cod|Contagem${linhas.some((l) => tipoDaLinha(l) === 'recontagem') ? '|Rodada' : ''}\n` +
+      linhas.join('\n'),
   };
 }
 
@@ -178,23 +207,42 @@ export function lerBackup(texto) {
 
 // ---------- Envio em lotes ----------
 
-/** Lotes sem confirmação são reenviados com a mesma identificação; o resto é dividido em novos. */
+/**
+ * Lotes sem confirmação são reenviados com a mesma identificação; o resto é dividido em
+ * novos. Contagem e recontagem nunca vão no mesmo lote, porque têm destinos diferentes.
+ */
 export function planejarLotes(itens, tamanho = ENVIO.itensPorLote) {
   const repetidos = new Map();
-  const novos = [];
+  const novos = { contagem: [], recontagem: [] };
   for (const item of itens.filter(naoEnviado)) {
     if (item.loteId) {
       if (!repetidos.has(item.loteId)) repetidos.set(item.loteId, []);
       repetidos.get(item.loteId).push(item);
     } else {
-      novos.push(item);
+      novos[tipoDaLinha(item.linha)].push(item);
     }
   }
-  const lotes = [...repetidos].map(([id, doLote]) => ({ id, itens: doLote }));
-  for (let i = 0; i < novos.length; i += tamanho) {
-    lotes.push({ id: novoId(), itens: novos.slice(i, i + tamanho) });
+  const lotes = [...repetidos].map(([id, doLote]) => ({ id, tipo: tipoDaLinha(doLote[0].linha), itens: doLote }));
+  for (const [tipo, lista] of Object.entries(novos)) {
+    for (let i = 0; i < lista.length; i += tamanho) {
+      lotes.push({ id: novoId(), tipo, itens: lista.slice(i, i + tamanho) });
+    }
   }
   return lotes;
+}
+
+export const ABAS = { contagem: 'Contagem', recontagem: 'Recontagem' };
+
+/** Recontagem gravada, mas com algo a contar sobre a fila. Texto vazio quando está tudo certo. */
+function observacaoDaFila(lote, dados) {
+  if (lote.tipo !== 'recontagem') return '';
+  if (dados.aviso) return dados.aviso;
+  if (dados.duplicado) return '';
+  const esperados = contarPendentes(lote.itens.map((i) => chaveDaLinha(i.linha)));
+  const faltou = esperados - (dados.updatedFila ?? 0);
+  return faltou > 0
+    ? `${faltou} de ${esperados} itens já não estavam pendentes na fila. Outro aparelho pode ter enviado antes.`
+    : '';
 }
 
 const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -204,7 +252,7 @@ const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
  * situacao: "ok" | "recusado" (nada foi gravado) | "incerto" (pode ter sido gravado)
  */
 async function postarLote(lote) {
-  const url = `${URL_GAS}?${new URLSearchParams({ tipo: 'contagem', batchId: lote.id })}`;
+  const url = `${URL_GAS}?${new URLSearchParams({ tipo: lote.tipo, batchId: lote.id })}`;
   const controle = new AbortController();
   const relogio = setTimeout(() => controle.abort(), ENVIO.tempoLimiteMs);
   let resposta;
@@ -241,11 +289,13 @@ async function postarLote(lote) {
   }
 
   if (dados?.ok === true) {
-    if (dados.duplicado === true || dados.count === lote.itens.length) return { situacao: 'ok' };
+    if (dados.duplicado === true || dados.count === lote.itens.length) {
+      return { situacao: 'ok', observacao: observacaoDaFila(lote, dados) };
+    }
     if (dados.count === 0) {
       return {
         situacao: 'recusado',
-        mensagem: 'O servidor respondeu, mas não gravou nenhuma linha. Confira a aba Contagem e a versão do script.',
+        mensagem: `O servidor respondeu, mas não gravou nenhuma linha. Confira a aba ${ABAS[lote.tipo]} e a versão do script.`,
       };
     }
     return {
@@ -254,6 +304,12 @@ async function postarLote(lote) {
     };
   }
   if (dados?.ok === false) {
+    if (/^Tipo desconhecido: recontagem/.test(dados.error)) {
+      return {
+        situacao: 'recusado',
+        mensagem: 'O Google Apps Script publicado ainda não tem a recontagem. Publique a nova versão e reenvie.',
+      };
+    }
     return { situacao: 'recusado', repetir: dados.retry === true, mensagem: dados.error || 'O servidor recusou o lote.' };
   }
   return { situacao: 'incerto', mensagem: 'O servidor devolveu uma resposta que o app não entende.' };
@@ -281,6 +337,7 @@ async function executarEnvio(aoProgredir) {
   // Uma linha fora do padrão não pode derrubar o lote inteiro: fica separada com o motivo.
   const aEnviar = [];
   const falhas = [];
+  const observacoes = [];
   for (const item of lerItens().filter(naoEnviado)) {
     const motivo = motivoLinhaInvalida(item.linha);
     if (motivo) {
@@ -315,6 +372,8 @@ async function executarEnvio(aoProgredir) {
     if (resultado.situacao === 'ok') {
       marcar(ids, { status: 'enviado', erro: '' });
       registrarHistorico(lote.itens.map((i) => i.linha));
+      if (lote.tipo === 'recontagem') marcarEnviadosNaFila(lote.itens.map((i) => chaveDaLinha(i.linha)));
+      if (resultado.observacao) observacoes.push(resultado.observacao);
       confirmados += lote.itens.length;
     } else {
       const incerto = resultado.situacao === 'incerto';
@@ -329,7 +388,7 @@ async function executarEnvio(aoProgredir) {
     }
   }
 
-  return { total, confirmados, lotes: lotes.length, falhas, interrompido };
+  return { total, confirmados, lotes: lotes.length, falhas, interrompido, observacoes };
 }
 
 export async function enviarPendentes(aoProgredir) {

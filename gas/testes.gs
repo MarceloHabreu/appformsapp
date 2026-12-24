@@ -37,6 +37,21 @@ function testarPostContagem() {
   Logger.log("2º envio: " + doPost(e).getContent());
 }
 
+/** Não grava nada: mostra os itens pendentes e as linhas da fila que o app não consegue usar. */
+function testarFila() {
+  var fila = JSON.parse(doGet({ parameter: { tipo: "recontagem_fila" } }).getContent());
+  if (!Array.isArray(fila)) throw new Error(fila.error);
+  Logger.log("Pendentes: " + fila.length + " | Primeiro: " + JSON.stringify(fila[0] || null));
+
+  lerFila_().itens.forEach(function (item) {
+    var problema = item.problema;
+    if (!problema && item.status !== "pendente" && item.status !== "enviado") {
+      problema = "status '" + item.status + "' (use pendente ou enviado)";
+    }
+    if (problema) Logger.log("Linha " + item.linha + " ignorada: " + problema);
+  });
+}
+
 // --- Testes de validades: mantidos sem alteração (gravam na aba "Validades") ---
 
 function testarSaveValidades() {

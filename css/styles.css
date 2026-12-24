@@ -121,6 +121,29 @@ main { flex: 1; display: flex; min-height: 0; }
 }
 
 /* ---------- Formulário ---------- */
+.modo { display: flex; margin: 0 0 8px; padding: 3px; border: 0; border-radius: 9px; background: #cbd6e1; }
+.modo label { flex: 1; min-width: 0; }
+.modo input { position: absolute; opacity: 0; }
+.modo span { display: grid; place-items: center; min-height: 40px; border-radius: 7px; font-weight: 700; color: var(--texto-2); }
+.modo input:checked + span { background: var(--azul); color: #fff; }
+.modo input:disabled:not(:checked) + span { opacity: .5; }
+.modo input:focus-visible + span { outline: 3px solid var(--azul-medio); outline-offset: 2px; }
+
+/* Fila de recontagem: a barra amarela-clara também sinaliza que o modo mudou */
+.barra-fila { display: flex; align-items: center; margin-bottom: 8px; border-radius: 8px; background: #fff3c9; box-shadow: inset 0 0 0 2px var(--amarelo); }
+.fila-abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 5px 0 5px 12px; border: 0; background: none; text-align: left; line-height: 1.25; }
+.fila-abrir svg { flex: none; }
+.fila-abrir strong, .fila-abrir small { display: block; }
+.fila-abrir small { font-size: .85rem; color: var(--texto-2); }
+.fila-abrir small.erro, .resumo.erro { color: var(--vermelho); font-weight: 600; }
+.barra-fila .btn-icone:disabled { opacity: .4; }
+.rodadas { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+.rodadas button { min-height: 44px; padding: 0 16px; border: 2px solid var(--linha); border-radius: 8px; background: none; font-weight: 600; }
+.rodadas button[aria-pressed="true"] { border-color: var(--azul); background: var(--azul); color: #fff; }
+.resultados button:disabled { color: var(--texto-2); }
+.fila-feito { display: block; color: var(--verde); font-weight: 600; overflow-wrap: anywhere; }
+.selo-rodada { padding: 0 8px; border-radius: 5px; background: #ffe49a; color: var(--texto); font-weight: 600; font-size: .85rem; }
+
 .campo { margin-bottom: 8px; }
 .campo label { display: block; margin-bottom: 3px; font-size: .9rem; font-weight: 600; color: var(--texto-2); }
 .campo input, .campo textarea, .campo select, #termo {
@@ -147,6 +170,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .descricao { min-height: 1.35em; margin-top: 3px; font-size: .95rem; color: var(--texto-2); overflow-wrap: anywhere; }
 .descricao.ok { color: var(--verde); font-weight: 600; }
 .descricao.erro { color: var(--vermelho); font-weight: 600; }
+.descricao.alerta { color: #7a4a00; font-weight: 600; }
 
 .aviso-edicao {
   display: flex;
@@ -234,7 +258,7 @@ main { flex: 1; display: flex; min-height: 0; }
 /* O nome é o destaque do card e quebra em quantas linhas precisar */
 .item-nome { flex: 1; min-width: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
 .item-contagem { flex: 0 1 auto; max-width: 45%; font-size: 1.15rem; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
-.item-codigo { display: block; margin-top: 2px; font-size: .95rem; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.item-codigo { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; font-size: .95rem; color: var(--texto-2); font-variant-numeric: tabular-nums; }
 .item-info { display: block; font-size: .87rem; color: var(--texto-2); }
 .item-info span { white-space: nowrap; }
 .item-info b { color: var(--texto-2); }
@@ -353,9 +377,12 @@ progress::-moz-progress-bar { background: var(--verde); }
 @media (max-width: 899px) and (max-height: 680px) {
   .rolagem { padding-top: 8px; }
   .campo { margin-bottom: 4px; }
-  .campo:first-child { display: flex; align-items: center; gap: 10px; }
-  .campo:first-child label { margin: 0; }
-  .campo:first-child select { flex: 1; min-width: 0; }
+  .modo { margin-bottom: 6px; }
+  .modo span { min-height: 38px; }
+  .barra-fila { margin-bottom: 4px; }
+  .campo-deposito { display: flex; align-items: center; gap: 10px; }
+  .campo-deposito label { margin: 0; }
+  .campo-deposito select { flex: 1; min-width: 0; }
   .campo label { margin-bottom: 1px; }
   .campo input, .campo select, .btn-pesquisar { min-height: 46px; }
   #contagem { min-height: 46px; padding-block: 4px; }

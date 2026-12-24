@@ -13,13 +13,18 @@ export const ENVIO = {
   esperasServidorOcupadoMs: [2000, 5000],
 };
 
-export const PRODUTOS_TEMPO_LIMITE_MS = 45000;
+export const LEITURA_TEMPO_LIMITE_MS = 45000;
+
+// Ao entrar na Recontagem, a fila é buscada de novo se tiver mais que isto.
+export const FILA_VALIDADE_MS = 3 * 60 * 1000;
 
 export const CHAVES = {
   itens: 'appformsapp.itens',
   historico: 'appformsapp.enviados',
   produtos: 'appformsapp.produtos',
   deposito: 'appformsapp.deposito',
+  modo: 'appformsapp.modo',
+  fila: 'appformsapp.fila',
   itensLegado: 'contagemEstoque', // formato da v3.9: array de textos
 };
 

@@ -1,6 +1,6 @@
 // Cadastro de produtos: busca no GAS, cache local e pesquisa.
 
-import { URL_GAS, PRODUTOS_TEMPO_LIMITE_MS } from './config.js';
+import { lerDoGas } from './api.js';
 import { lerProdutos, salvarProdutos } from './storage.js';
 
 let produtos = [];
@@ -51,35 +51,7 @@ export function pesquisarProdutos(termo, limite) {
 }
 
 export async function atualizarProdutos() {
-  if (navigator.onLine === false) throw new Error('Sem internet. Conecte o aparelho e tente de novo.');
-
-  const controle = new AbortController();
-  const relogio = setTimeout(() => controle.abort(), PRODUTOS_TEMPO_LIMITE_MS);
-  let texto;
-  try {
-    const resposta = await fetch(URL_GAS, { signal: controle.signal });
-    if (!resposta.ok) throw new Error(`O servidor respondeu com erro ${resposta.status}.`);
-    texto = await resposta.text();
-  } catch (erro) {
-    if (erro.name === 'AbortError') throw new Error('O servidor demorou demais para responder. Tente de novo.');
-    if (erro instanceof TypeError) {
-      throw new Error(
-        'Não foi possível acessar o servidor. Confira a internet. Se ela estiver normal, a implantação do Google Apps Script precisa estar aberta para "Qualquer pessoa".',
-      );
-    }
-    throw erro;
-  } finally {
-    clearTimeout(relogio);
-  }
-
-  let dados;
-  try {
-    dados = JSON.parse(texto);
-  } catch {
-    throw new Error('O servidor não devolveu a lista de produtos. Confira a implantação do Google Apps Script.');
-  }
-  if (dados && dados.ok === false) throw new Error(dados.error || 'O servidor recusou o pedido.');
-
+  const dados = await lerDoGas();
   const lista = normalizarProdutos(dados);
   if (!lista.length) throw new Error('A aba Produtos está vazia. A lista anterior foi mantida.');
 

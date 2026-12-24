@@ -9,7 +9,9 @@ netlify.toml          publicação e cabeçalhos HTTP
 css/styles.css        visual
 js/config.js          URL do GAS, depósitos, tamanho do lote
 js/storage.js         dados salvos no aparelho e arquivos
+js/api.js             leitura do Google Apps Script
 js/products.js        cadastro e pesquisa de produtos
+js/recount.js         fila de recontagem
 js/count-engine.js    regra da contagem, backup e envio em lotes
 js/ui.js              tela, teclado e janelas
 js/app.js             liga tudo
@@ -19,8 +21,9 @@ gas/*.gs              código do Google Apps Script (não é servido pelo site)
 ## 1. Publicar o Google Apps Script (faça antes do site)
 
 1. Na planilha: **Extensões > Apps Script**.
-2. Substitua o conteúdo dos arquivos `main`, `envio`, `utils` e `testes` pelos de `gas/`. Salve.
-3. Execute `testarProdutos` e `testarValidacaoContagem` (não gravam nada). Autorize se for pedido.
+2. Substitua o conteúdo dos arquivos `main`, `envio`, `utils`, `recontagem` e `testes` pelos de `gas/`. Salve.
+3. Na primeira vez, execute `prepararAbasRecontagem`: cria as abas `Recontagem_Fila` e `Recontagem` se não existirem.
+   Execute `testarProdutos`, `testarValidacaoContagem` e `testarFila` (não gravam nada). Autorize se for pedido.
    `testarPostContagem` grava 2 linhas de teste na aba Contagem; apague depois.
 4. **Implantar > Gerenciar implantações**, escolha a implantação da URL oficial e clique no **lápis**.
    - Versão: **Nova versão**
@@ -49,10 +52,23 @@ Abra `http://localhost:8080`. Abrir o `index.html` direto do disco não funciona
 | Pedido | Resposta |
 | --- | --- |
 | `GET /exec` | `[{ codigo, descricao }]` |
+| `GET /exec?tipo=recontagem_fila` | `[{ deposito, codigo, rodada, status }]`, só os pendentes |
+| `POST /exec?tipo=recontagem&batchId=...` com um array de linhas | `{ ok, tipo, count, updatedFila, batchId, duplicado }` |
 | `POST /exec?tipo=contagem&batchId=...` com um array de linhas | `{ ok, tipo, count, batchId, duplicado }` |
 | Qualquer falha | `{ ok: false, tipo, error }` (`retry: true` se o servidor estava ocupado) |
 
-Cada linha tem o formato `Data|Hora|Dep|Cod|Contagem`. Um lote é gravado inteiro ou não é gravado.
+Cada linha tem o formato `Data|Hora|Dep|Cod|Contagem`; na recontagem, termina em `|Rodada`. Um lote é gravado inteiro ou não é gravado.
 Quando a confirmação se perde, o app reenvia com o mesmo `batchId` e o GAS não duplica as linhas.
+
+## Recontagem
+
+| Aba | Cabeçalho (linha 1) |
+| --- | --- |
+| `Recontagem_Fila` | `deposito`, `codigo`, `rodada`, `status` |
+| `Recontagem` | `data`, `hora`, `deposito`, `codigo`, `contagem`, `rodada` |
+
+Inclua os itens divergentes em `Recontagem_Fila` com status `pendente`. Quando a resposta chega, ela é gravada em
+`Recontagem` e as linhas com o mesmo depósito, código e rodada passam para `enviado`. Um código fora da fila também
+pode ser recontado: a resposta é gravada e a fila não muda.
 
 A regra da contagem está em `js/count-engine.js` e em `gas/envio.gs`. Se mudar, mude nos dois.

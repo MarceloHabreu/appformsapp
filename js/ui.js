@@ -1,7 +1,7 @@
 // Tela: tudo que lê ou altera o HTML. Não conhece regras de negócio nem envio.
 
 import { DEPOSITOS, VERSAO } from './config.js';
-import { separarLinha, resumir, semConfirmacao } from './count-engine.js';
+import { separarLinha, resumir, semConfirmacao, tipoDaLinha } from './count-engine.js';
 import { buscarProduto, pesquisarProdutos, totalProdutos, dataAtualizacao } from './products.js';
 
 const $ = (id) => document.getElementById(id);
@@ -128,6 +128,125 @@ export function montarDepositos(selecionado) {
   if (NOMES_DEPOSITO.has(selecionado)) el.deposito.value = selecionado;
 }
 
+export const nomeDeposito = (deposito) => NOMES_DEPOSITO.get(deposito) ?? deposito;
+
+// ---------- Modo e fila de recontagem ----------
+
+export function mostrarModo(modo, travado) {
+  for (const opcao of $('modo').querySelectorAll('input')) {
+    opcao.checked = opcao.value === modo;
+    opcao.disabled = travado;
+  }
+  document.body.dataset.modo = modo;
+}
+
+export function ligarModo({ trocar, abrirFila, atualizarFila, escolherRodada, escolherItem }) {
+  $('modo').addEventListener('change', (e) => trocar(e.target.value));
+  $('btnFila').addEventListener('click', () => { abrirFila(); $('dlgFila').showModal(); });
+  $('btnAtualizarFila').addEventListener('click', atualizarFila);
+  $('filaRodadas').addEventListener('click', (e) => {
+    const botao = e.target.closest('button');
+    if (botao) escolherRodada(Number(botao.dataset.rodada));
+  });
+  $('filaLista').addEventListener('click', (e) => {
+    const botao = e.target.closest('button');
+    if (!botao) return;
+    $('dlgFila').close();
+    if (botao.dataset.deposito) escolherItem(null, null, botao.dataset.deposito);
+    else escolherItem(botao.dataset.codigo, Number(botao.dataset.rodada));
+  });
+}
+
+/** Quantos itens faltam aparece no próprio seletor de depósito, só na recontagem. */
+export function mostrarFaltasNosDepositos(faltam) {
+  for (const opcao of el.deposito.options) {
+    const n = faltam?.get(opcao.value);
+    opcao.textContent = NOMES_DEPOSITO.get(opcao.value) + (n ? ` (${n} na fila)` : '');
+  }
+}
+
+/**
+ * estado: { buscando, erro, atualizadaEm, rodada, rodadas, itens, contadas, outros }
+ * itens: os da rodada mostrada, com a chave; contadas: Map chave -> contagem neste aparelho.
+ */
+export function mostrarFila(estado) {
+  $('barraFila').hidden = !estado;
+  if (!estado) return;
+  const { buscando, erro, atualizadaEm, rodada, rodadas, itens, contadas, outros } = estado;
+  const feito = (i) => i.enviado || contadas.has(i.chave);
+  const faltam = itens.filter((i) => !feito(i)).length;
+
+  $('filaResumo').textContent = itens.length
+    ? `Rodada ${rodada}: ${faltam ? `faltam ${faltam} de ${itens.length}` : `${plural(itens.length, 'item recontado', 'itens recontados')}`}`
+    : atualizadaEm
+      ? 'Nada pendente neste depósito'
+      : 'Fila ainda não carregada';
+  const quando = atualizadaEm
+    ? new Date(atualizadaEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : '';
+  const info = $('filaInfo');
+  info.textContent = buscando
+    ? 'Buscando a fila...'
+    : erro
+      ? `Não atualizou.${quando ? ` Mostrando a de ${quando}` : ' Toque para ver o motivo'}`
+      : quando && `Atualizada em ${quando}`;
+  info.classList.toggle('erro', Boolean(erro) && !buscando);
+  $('btnAtualizarFila').disabled = buscando;
+
+  // Janela com os itens
+  $('tituloFila').textContent = `Fila: ${nomeDeposito(el.deposito.value)}`;
+  const chips = $('filaRodadas');
+  chips.hidden = rodadas.length < 2;
+  chips.replaceChildren(
+    ...rodadas.map((r) => {
+      const chip = criar('button', { type: 'button', textContent: `Rodada ${r}` });
+      chip.dataset.rodada = r;
+      chip.setAttribute('aria-pressed', String(r === rodada));
+      return chip;
+    }),
+  );
+  const texto = $('filaTexto');
+  texto.classList.toggle('erro', Boolean(erro));
+  texto.textContent = [
+    erro,
+    itens.length ? `Rodada ${rodada}: ${itens.length - faltam} de ${itens.length} recontados` : 'Nenhum item pendente neste depósito.',
+    !itens.length && outros.length ? 'Há itens em:' : '',
+  ].filter(Boolean).join(' ');
+
+  const linhas = [...itens].sort((a, b) => feito(a) - feito(b)).map((i) => {
+    const pronto = feito(i);
+    const botao = criar(
+      'button',
+      { type: 'button', disabled: pronto },
+      criar('b', { textContent: nomeProduto(i.codigo) || 'Produto fora da lista atual' }),
+      `Código ${i.codigo}, rodada ${i.rodada}`,
+    );
+    if (pronto) {
+      const contagem = contadas.get(i.chave);
+      botao.append(criar('span', { className: 'fila-feito', textContent: contagem ? `Recontado: ${comQuebras(contagem)}` : 'Enviado' }));
+    }
+    botao.dataset.codigo = i.codigo;
+    botao.dataset.rodada = i.rodada;
+    return criar('li', {}, botao);
+  });
+  if (!itens.length) {
+    for (const [deposito, n] of outros) {
+      const conhecido = NOMES_DEPOSITO.has(deposito);
+      const botao = criar(
+        'button',
+        { type: 'button', disabled: !conhecido },
+        criar('b', { textContent: conhecido ? nomeDeposito(deposito) : `"${deposito}"` }),
+        conhecido
+          ? plural(n, 'item pendente', 'itens pendentes')
+          : `${plural(n, 'item', 'itens')} com um depósito que o app não conhece. Corrija na aba Recontagem_Fila.`,
+      );
+      botao.dataset.deposito = deposito;
+      linhas.push(criar('li', {}, botao));
+    }
+  }
+  $('filaLista').replaceChildren(...linhas);
+}
+
 export function mostrarDescricao(texto = '', tipo = '') {
   const p = $('descricao');
   p.textContent = texto;
@@ -205,11 +324,11 @@ export function mostrarUltimo(item, aoTocar) {
   const botao = $('ultimoItem');
   botao.hidden = !item;
   if (!item) return;
-  const { codigo, contagem, hora } = separarLinha(item.linha);
+  const { codigo, contagem, hora, rodada } = separarLinha(item.linha);
   botao.replaceChildren(
     'Último: ',
     criar('b', { textContent: `${nomeProduto(codigo) || codigo} = ${comQuebras(contagem)}` }),
-    ` às ${hora.slice(0, 5)}. Toque para corrigir.`,
+    ` às ${hora.slice(0, 5)}${rodada ? `, rodada ${rodada}` : ''}. Toque para corrigir.`,
   );
   botao.onclick = () => aoTocar(item.id);
 }
@@ -220,7 +339,11 @@ let campoAtivo = el.codigo;
 export const campoEmUso = () => campoAtivo;
 
 /** Em telas baixas, traz o campo e a mensagem dele para cima do teclado. */
-const manterVisivel = (campo) => campo.closest('.campo').scrollIntoView({ block: 'nearest' });
+function manterVisivel(campo) {
+  // No código começa um item novo: o modo e o depósito precisam estar à vista.
+  if (campo === el.codigo) campo.closest('.rolagem').scrollTop = 0;
+  campo.closest('.campo').scrollIntoView({ block: 'nearest' });
+}
 
 export function focar(campo) {
   campoAtivo = campo;
@@ -281,7 +404,7 @@ export function ligarTeclado(aoConfirmar) {
     }
   });
   for (const campo of [el.codigo, el.contagem]) {
-    campo.addEventListener('focus', () => { campoAtivo = campo; ajustarTeclado(); });
+    campo.addEventListener('focus', () => { campoAtivo = campo; ajustarTeclado(); manterVisivel(campo); });
   }
 }
 
@@ -365,7 +488,7 @@ export function ocuparAtualizacao(ocupado) {
 // ---------- Lista de itens ----------
 
 function desenharItem(item) {
-  const { hora, deposito, codigo, contagem } = separarLinha(item.linha);
+  const { hora, deposito, codigo, contagem, rodada } = separarLinha(item.linha);
   const nome = nomeProduto(codigo);
   const status = semConfirmacao(item) ? 'Sem confirmação' : NOMES_STATUS[item.status];
   const corpo = criar(
@@ -377,7 +500,14 @@ function desenharItem(item) {
       criar('span', { className: 'item-nome', textContent: nome || 'Produto fora da lista atual' }),
       criar('span', { className: 'item-contagem', textContent: comQuebras(contagem ?? '') }),
     ),
-    criar('span', { className: 'item-codigo', textContent: `Código ${codigo}` }),
+    criar(
+      'span',
+      { className: 'item-codigo' },
+      `Código ${codigo}`,
+      ...(tipoDaLinha(item.linha) === 'recontagem'
+        ? [criar('span', { className: 'selo-rodada', textContent: `Recontagem, rodada ${rodada}` })]
+        : []),
+    ),
     criar(
       'span',
       { className: 'item-info' },
@@ -469,7 +599,7 @@ function linhaDepositos(rotulo, lista) {
 }
 
 /** Lembrete do que informar no grupo, montado a partir de motor.montarAvisos(). */
-export function criarLembrete({ mensagens, faltando, depositos, geral }) {
+export function criarLembrete({ mensagens, faltando, depositos, geral, recontagens, observacoes }) {
   const caixa = criar('div', { className: 'lembrete' });
   if (mensagens.length) {
     caixa.append(
@@ -486,10 +616,32 @@ export function criarLembrete({ mensagens, faltando, depositos, geral }) {
       }),
     );
   }
-  caixa.append(linhaDepositos('Depósitos neste envio', depositos));
+  if (depositos.length) caixa.append(linhaDepositos('Depósitos neste envio', depositos));
   for (const f of faltando) {
     caixa.append(linhaDepositos(`Para completar o ${f.nome} neste aparelho, falta`, f.depositos));
   }
+  if (recontagens.length) {
+    // faltam: itens da mesma rodada que continuam na fila; null se a fila não foi carregada
+    const completas = recontagens.filter((r) => r.faltam === 0);
+    const parciais = recontagens.filter((r) => r.faltam !== 0);
+    if (completas.length) {
+      caixa.append(
+        criar('p', { textContent: mensagens.length ? 'Informe também:' : 'Informe no grupo:' }),
+        criar('ul', {}, ...completas.map((r) =>
+          criar('li', { textContent: `Recontagem do ${nomeDeposito(r.deposito)} (rodada ${r.rodada}) concluída e enviada com sucesso` }))),
+      );
+    }
+    for (const r of parciais) {
+      caixa.append(
+        criar('p', {
+          textContent:
+            `Recontagem do ${nomeDeposito(r.deposito)} (rodada ${r.rodada}) enviada.` +
+            (r.faltam ? ` Ainda ${r.faltam === 1 ? 'falta 1 item' : `faltam ${r.faltam} itens`} na fila.` : ' Lembre-se de informar no grupo.'),
+        }),
+      );
+    }
+  }
+  for (const texto of observacoes) caixa.append(criar('p', { className: 'lembrete-depositos', textContent: texto }));
   return caixa;
 }
 
@@ -499,7 +651,7 @@ export function mostrarResultado({ total, confirmados, falhas, interrompido }, a
   if (!falhas.length) {
     painel.className = 'painel-envio ok';
     painel.replaceChildren(
-      criar('strong', { textContent: 'Contagem enviada com sucesso!' }),
+      criar('strong', { textContent: avisos.titulo }),
       criar('p', { textContent: `${plural(confirmados, 'item gravado', 'itens gravados')} na planilha` }),
       criarLembrete(avisos),
     );

@@ -1,20 +1,28 @@
 /**
  * main.gs — Entradas HTTP do Web App (doGet / doPost).
  *
- * GET  /exec                              -> [{ codigo, descricao }, ...]
- * POST /exec?tipo=contagem&batchId=<id>   -> { ok, tipo, count, batchId, duplicado }
- * POST /exec?tipo=validades               -> { ok, tipo, count }
+ * GET  /exec                               -> [{ codigo, descricao }, ...]
+ * GET  /exec?tipo=recontagem_fila          -> [{ deposito, codigo, rodada, status }, ...] (só pendentes)
+ * POST /exec?tipo=contagem&batchId=<id>    -> { ok, tipo, count, batchId, duplicado }
+ * POST /exec?tipo=recontagem&batchId=<id>  -> { ok, tipo, count, updatedFila, batchId, duplicado }
+ * POST /exec?tipo=validades                -> { ok, tipo, count }
  *
  * O corpo do POST continua sendo um array JSON de linhas separadas por "|".
  * Em caso de falha a resposta é sempre { ok: false, error, ... }.
  */
 
 function doGet(e) {
+  var parametros = (e && e.parameter) || {};
+  var pediuFila = parametros.tipo === "recontagem_fila" || parametros.acao === "fila";
   try {
-    return respostaJson_(lerProdutos_());
+    return respostaJson_(pediuFila ? listarFilaPendente_() : lerProdutos_());
   } catch (erro) {
     console.error("Erro no doGet:", erro);
-    return respostaJson_({ ok: false, tipo: "produtos", error: mensagemErro_(erro) });
+    return respostaJson_({
+      ok: false,
+      tipo: pediuFila ? "recontagem_fila" : "produtos",
+      error: mensagemErro_(erro)
+    });
   }
 }
 
@@ -36,6 +44,18 @@ function doPost(e) {
         resposta.duplicado = resultado.duplicado;
       }
       return respostaJson_(resposta);
+    }
+
+    if (tipo === "recontagem") {
+      // O lock da recontagem é adquirido e liberado dentro de saveRecontagem.
+      var recontagem = saveRecontagem(lista, batchId);
+      var retorno = { ok: true, tipo: tipo, count: recontagem.count, updatedFila: recontagem.updatedFila };
+      if (batchId) {
+        retorno.batchId = batchId;
+        retorno.duplicado = recontagem.duplicado;
+      }
+      if (recontagem.aviso) retorno.aviso = recontagem.aviso;
+      return respostaJson_(retorno);
     }
 
     if (tipo === "validades") {
