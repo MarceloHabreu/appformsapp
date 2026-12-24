@@ -157,6 +157,9 @@ export function mostrarEdicao(ativa) {
   $('avisoEdicao').hidden = !ativa;
 }
 
+/** Nome do produto no cache local, ou texto vazio se ele não estiver lá. */
+const nomeProduto = (codigo) => buscarProduto(codigo ?? '')?.descricao || '';
+
 export function mostrarUltimo(item, aoTocar) {
   const botao = $('ultimoItem');
   botao.hidden = !item;
@@ -164,7 +167,7 @@ export function mostrarUltimo(item, aoTocar) {
   const { codigo, contagem, hora } = separarLinha(item.linha);
   botao.replaceChildren(
     'Último: ',
-    criar('b', { textContent: `${codigo} = ${contagem}` }),
+    criar('b', { textContent: `${nomeProduto(codigo) || codigo} = ${contagem}` }),
     ` às ${hora.slice(0, 5)}. Toque para corrigir.`,
   );
   botao.onclick = () => aoTocar(item.id);
@@ -305,17 +308,23 @@ export function ocuparAtualizacao(ocupado) {
 
 function desenharItem(item) {
   const { hora, deposito, codigo, contagem } = separarLinha(item.linha);
+  const nome = nomeProduto(codigo);
   const status = semConfirmacao(item) ? 'Sem confirmação' : NOMES_STATUS[item.status];
   const corpo = criar(
     'button',
     { type: 'button', className: 'item-corpo' },
-    criar('span', { className: 'item-topo' }, criar('span', { textContent: codigo }), criar('span', { textContent: contagem })),
-    criar('span', { className: 'item-desc', textContent: buscarProduto(codigo ?? '')?.descricao ?? 'Produto fora da lista atual' }),
+    criar(
+      'span',
+      { className: 'item-topo' },
+      criar('span', { className: 'item-nome', textContent: nome || 'Produto fora da lista atual' }),
+      criar('span', { className: 'item-contagem', textContent: contagem }),
+    ),
+    criar('span', { className: 'item-codigo', textContent: `Código ${codigo}` }),
     criar(
       'span',
       { className: 'item-info' },
       criar('b', { textContent: status }),
-      `, ${hora?.slice(0, 5)} em `,
+      `, ${hora?.slice(0, 5)} no `,
       criar('span', { textContent: NOMES_DEPOSITO.get(deposito) ?? deposito }),
     ),
   );
@@ -328,7 +337,7 @@ function desenharItem(item) {
     const lixo = criar('button', { type: 'button', className: 'btn-icone' });
     lixo.innerHTML = '<svg><use href="#i-lixo"/></svg>';
     lixo.dataset.acao = 'remover';
-    lixo.setAttribute('aria-label', `Remover ${codigo}, ${contagem}`);
+    lixo.setAttribute('aria-label', `Remover ${nome || codigo}, ${contagem}`);
     li.append(lixo);
   } else {
     corpo.disabled = true;

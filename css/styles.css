@@ -177,7 +177,7 @@ main { flex: 1; display: flex; min-height: 0; }
   font-size: .95rem;
   color: var(--texto-2);
 }
-.ultimo b { color: var(--texto); font-variant-numeric: tabular-nums; }
+.ultimo b { color: var(--texto); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 /* ---------- Teclado fixo ---------- */
 .teclado {
@@ -226,9 +226,13 @@ main { flex: 1; display: flex; min-height: 0; }
   background: none;
   text-align: left;
 }
-.item-topo { display: flex; justify-content: space-between; gap: 12px; font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.item-topo span:last-child { overflow-wrap: anywhere; text-align: right; }
-.item-desc { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Item sem lixeira (enviado): reserva a mesma coluna para alinhar a contagem */
+.item-corpo:last-child { padding-right: 52px; }
+.item-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-weight: 700; line-height: 1.25; }
+/* O nome é o destaque do card e quebra em quantas linhas precisar */
+.item-nome { flex: 1; min-width: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.item-contagem { flex: 0 1 auto; max-width: 45%; font-size: 1.15rem; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.item-codigo { display: block; margin-top: 2px; font-size: .95rem; color: var(--texto-2); font-variant-numeric: tabular-nums; }
 .item-info { display: block; font-size: .87rem; color: var(--texto-2); }
 .item-info span { white-space: nowrap; }
 .item-info b { color: var(--texto-2); }
