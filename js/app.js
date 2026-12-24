@@ -14,6 +14,7 @@ let enviando = false;
 let modo = 'contagem';
 let rodadaEscolhida = null; // tocada pelo operador; vale para o depósito atual
 let alvo = null; // { codigo, rodada } do produto que está sendo recontado
+let rascunho = null; // { chave, texto } digitado antes de tocar em "Ver lista"
 let buscandoFila = false;
 let erroFila = '';
 const recontando = () => modo === 'recontagem';
@@ -80,6 +81,7 @@ function desenharFila(itens) {
           rodadas,
           itens: fila.filaDoDeposito(deposito).filter((i) => i.rodada === rodada),
           feitos,
+          rascunho,
           outros: [...faltam].filter(([outro]) => outro !== deposito),
         }
       : null,
@@ -96,13 +98,31 @@ function proximoItem() {
 }
 
 function escolherProduto(codigo, rodada) {
+  const chave = fila.chaveFila(el.deposito.value, codigo, rodada);
+  const digitado = rascunho?.chave === chave ? rascunho.texto : '';
+  rascunho = null;
   alvo = { codigo, rodada };
   el.codigo.value = codigo;
-  ui.definirContagem('');
-  ui.mostrarDica();
-  ui.marcarInvalido(el.contagem, false);
+  ui.definirContagem(digitado);
+  verificarContagem();
   redesenhar();
   ui.focar(el.contagem);
+}
+
+/** Volta para a lista do depósito sem perder o que já foi digitado. */
+function verLista() {
+  const texto = ui.lerContagem();
+  if (editandoId) {
+    // Item aberto pela tela Itens: a lista mostrada é a do depósito e da recontagem dele.
+    const deposito = el.deposito.value;
+    rodadaEscolhida = alvo.rodada;
+    dados.salvarDeposito(deposito);
+    dados.salvarModo('recontagem');
+    encerrarEdicao();
+  } else if (texto) {
+    rascunho = { chave: fila.chaveFila(el.deposito.value, alvo.codigo, alvo.rodada), texto };
+  }
+  proximoItem();
 }
 
 async function atualizarFila() {
@@ -183,6 +203,14 @@ function motivoCodigoRecusado(codigo) {
 
 const textoExpressaoInvalida = (motivo) => `Expressão inválida: ${motivo}${motivo.endsWith('.') ? '' : '.'}`;
 
+/** Enquanto digita, só acusa o que já não tem como ficar correto ("5p+" ainda pode). */
+function verificarContagem() {
+  const motivo = motor.motivoContagemInvalida(ui.lerContagem(), { digitando: true });
+  ui.marcarInvalido(el.contagem, Boolean(motivo));
+  if (motivo) ui.mostrarDica(textoExpressaoInvalida(motivo), 'erro');
+  else mostrarContexto();
+}
+
 function recusar(campo, mensagem) {
   ui.marcarInvalido(campo, true);
   if (campo === el.codigo) ui.mostrarDescricao(mensagem, 'erro');
@@ -213,7 +241,6 @@ function confirmarCampo() {
 }
 
 function salvarItem(linha) {
-  const { codigo, contagem } = motor.separarLinha(linha);
   if (editandoId) {
     const id = editandoId;
     dados.alterarItens((itens) => {
@@ -225,7 +252,7 @@ function salvarItem(linha) {
       return itens.map((i) => (i.id === id ? { ...i, linha, status: 'pendente', loteId: null, erro: '' } : i));
     });
     encerrarEdicao();
-    ui.avisar(`Alterado: ${codigo} = ${contagem}`);
+    ui.avisar(`Alterado: ${ui.resumoCurto({ linha })}`);
   } else {
     dados.alterarItens((itens) => [...itens, dados.novoItem(linha)]);
     ui.vibrar(20);
@@ -234,7 +261,7 @@ function salvarItem(linha) {
   proximoItem();
 }
 
-// ---------- Alterar e remover ----------
+// ---------- Alterar e excluir ----------
 
 const AVISO_SEM_CONFIRMACAO =
   'O envio deste item ficou sem confirmação, então ele pode já estar na planilha. O mais seguro é reenviar antes: o servidor reconhece o lote e não duplica.';
@@ -278,26 +305,32 @@ function encerrarEdicao() {
   ui.limparFormulario();
 }
 
-const remover = seguro(async (id) => {
+const podeExcluir = (item) => item && (item.status === 'pendente' || item.status === 'erro');
+
+const excluir = seguro(async (id) => {
+  const pedido = dados.lerItens().find((i) => i.id === id);
+  if (!podeExcluir(pedido)) return;
+  const ok = await ui.confirmar({
+    titulo: 'Excluir este item?',
+    destaque: ui.criarResumoItem(pedido),
+    linhas: motor.semConfirmacao(pedido) ? [AVISO_SEM_CONFIRMACAO] : [],
+    sim: 'Excluir',
+    perigo: true,
+  });
+  if (!ok) return;
+
+  // Relê a lista: ela pode ter mudado enquanto a janela estava aberta.
   const itens = dados.lerItens();
   const posicao = itens.findIndex((i) => i.id === id);
   const item = itens[posicao];
-  if (!item || item.status === 'enviado' || item.status === 'enviando') return;
-  if (motor.semConfirmacao(item)) {
-    const ok = await ui.confirmar({
-      titulo: 'Remover mesmo assim?',
-      linhas: [AVISO_SEM_CONFIRMACAO],
-      sim: 'Remover',
-      perigo: true,
-    });
-    if (!ok) return;
-  }
+  if (!podeExcluir(item)) throw new Error('Este item já foi enviado ou excluído.');
   dados.alterarItens((atuais) => atuais.filter((i) => i.id !== id));
-  if (editandoId === id) encerrarEdicao();
-  redesenhar();
+  if (editandoId === id) {
+    encerrarEdicao();
+    proximoItem();
+  } else redesenhar();
 
-  const { codigo, contagem } = motor.separarLinha(item.linha);
-  ui.avisar(`Removido: ${codigo} = ${contagem}`, {
+  ui.avisar(`Excluído: ${ui.resumoCurto(item)}`, {
     acao: 'Desfazer',
     ms: 6000,
     aoAcionar: seguro(() => {
@@ -541,14 +574,7 @@ function ligarFormulario() {
 
   el.codigo.addEventListener('input', () => { atualizarDescricao(); ui.mostrarDica(); });
   el.codigo.addEventListener('focus', () => el.codigo.select());
-  el.contagem.addEventListener('input', () => {
-    ui.formatarContagem();
-    // Enquanto digita, só acusa o que já não tem como ficar correto ("5p+" ainda pode).
-    const motivo = motor.motivoContagemInvalida(ui.lerContagem(), { digitando: true });
-    ui.marcarInvalido(el.contagem, Boolean(motivo));
-    if (motivo) ui.mostrarDica(textoExpressaoInvalida(motivo), 'erro');
-    else mostrarContexto();
-  });
+  el.contagem.addEventListener('input', () => { ui.formatarContagem(); verificarContagem(); });
   el.deposito.addEventListener('change', () => {
     if (!editandoId) dados.salvarDeposito(el.deposito.value);
     rodadaEscolhida = null;
@@ -587,10 +613,11 @@ const iniciar = seguro(async () => {
       if (editandoId) encerrarEdicao();
       proximoItem();
     },
+    verLista,
     irParaItens: () => ui.irPara('itens'),
     aoFiltrar: () => redesenhar(),
   });
-  ui.ligarLista({ editar, remover, enviar, limparEnviados });
+  ui.ligarLista({ editar, excluir, enviar, limparEnviados });
   for (const aba of document.querySelectorAll('.aba')) {
     aba.addEventListener('click', () => {
       ui.irPara(aba.dataset.ir);

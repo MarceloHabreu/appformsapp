@@ -130,6 +130,9 @@ export function montarDepositos(selecionado) {
 
 export const nomeDeposito = (deposito) => NOMES_DEPOSITO.get(deposito) ?? deposito;
 
+/** Nome do depósito que não quebra a linha no hífen. */
+const depositoInteiro = (deposito) => criar('b', { className: 'inteiro', textContent: nomeDeposito(deposito) });
+
 // ---------- Modo e fila de recontagem ----------
 
 export function mostrarModo(modo, travado) {
@@ -140,10 +143,11 @@ export function mostrarModo(modo, travado) {
   document.body.dataset.modo = modo;
 }
 
-export function ligarModo({ trocar, atualizarFila, escolherRodada, escolherItem, corrigirItem, trocarProduto, irParaItens, aoFiltrar }) {
+export function ligarModo({ trocar, atualizarFila, escolherRodada, escolherItem, corrigirItem, trocarProduto, verLista, irParaItens, aoFiltrar }) {
   $('modo').addEventListener('change', (e) => trocar(e.target.value));
   $('btnIrContagem').addEventListener('click', () => trocar('contagem'));
   $('btnTrocarProduto').addEventListener('click', trocarProduto);
+  $('btnVerLista').addEventListener('click', verLista);
   $('btnAtualizarFila').addEventListener('click', atualizarFila);
   $('filaFiltro').addEventListener('input', aoFiltrar);
   $('filaRodadas').addEventListener('click', (e) => {
@@ -178,7 +182,7 @@ export function mostrarAlvo(alvo) {
   $('alvo').hidden = !alvo;
   if (!alvo) return;
   $('alvoNome').textContent = nomeProduto(alvo.codigo) || 'Produto sem nome no cadastro';
-  $('alvoInfo').textContent = `Código ${alvo.codigo}, Recontagem ${alvo.rodada} no ${nomeDeposito(el.deposito.value)}`;
+  $('alvoInfo').replaceChildren(`Código ${alvo.codigo}, Recontagem ${alvo.rodada} no `, depositoInteiro(el.deposito.value));
 }
 
 /** Quantos produtos faltam aparece no próprio seletor de depósito, só na recontagem. */
@@ -195,7 +199,7 @@ const icone = (id) => {
   return molde.content;
 };
 
-function cartaoFila({ titulo, info, feito = '', desativado = false, dados }) {
+function cartaoFila({ titulo, info, feito = '', rascunho = '', desativado = false, dados }) {
   const botao = criar(
     'button',
     { type: 'button', className: `fila-item${feito ? ' feito' : ''}`, disabled: desativado },
@@ -205,6 +209,7 @@ function cartaoFila({ titulo, info, feito = '', desativado = false, dados }) {
       criar('strong', { textContent: titulo }),
       criar('span', { textContent: info }),
       ...(feito ? [criar('span', { className: 'fila-feito', textContent: feito })] : []),
+      ...(rascunho ? [criar('span', { className: 'fila-rascunho', textContent: rascunho })] : []),
     ),
     ...(desativado && !feito ? [] : [icone(feito ? 'i-certo' : 'i-seta')]),
   );
@@ -213,14 +218,15 @@ function cartaoFila({ titulo, info, feito = '', desativado = false, dados }) {
 }
 
 /**
- * estado: { buscando, erro, atualizadaEm, rodada, rodadas, itens, feitos, outros }
+ * estado: { buscando, erro, atualizadaEm, rodada, rodadas, itens, feitos, outros, rascunho }
  * itens: os da recontagem mostrada, com a chave
  * feitos: Map chave -> { id, contagem, aberto } do que já foi recontado neste aparelho
+ * rascunho: { chave, texto } digitado e ainda não adicionado, ou null
  */
 export function mostrarFila(estado) {
   $('painelFila').hidden = !estado;
   if (!estado) return;
-  const { buscando, erro, atualizadaEm, rodada, rodadas, itens, feitos, outros } = estado;
+  const { buscando, erro, atualizadaEm, rodada, rodadas, itens, feitos, outros, rascunho } = estado;
   const feito = (i) => i.enviado || feitos.has(i.chave);
   const pendentes = itens.filter((i) => !feito(i));
   const faltam = pendentes.length;
@@ -274,6 +280,7 @@ export function mostrarFila(estado) {
       titulo: nomeProduto(i.codigo) || 'Produto sem nome no cadastro',
       info: `Código ${i.codigo}`,
       feito: meu ? `${meu.aberto ? 'Recontado' : 'Enviado'}: ${comQuebras(meu.contagem)}` : i.enviado ? 'Enviado' : '',
+      rascunho: rascunho?.chave === i.chave ? `Digitado, falta adicionar: ${comQuebras(rascunho.texto)}` : '',
       desativado: feito(i) && !meu?.aberto,
       dados: meu?.aberto ? { id: meu.id } : { codigo: i.codigo, rodada: i.rodada },
     });
@@ -549,6 +556,24 @@ export function ocuparAtualizacao(ocupado) {
 
 // ---------- Lista de itens ----------
 
+/** "Nome = contagem", para as mensagens rápidas. */
+export function resumoCurto({ linha }) {
+  const { codigo, contagem } = separarLinha(linha);
+  return `${nomeProduto(codigo) || codigo} = ${contagem}`;
+}
+
+/** Bloco com o que identifica o item, para a janela de exclusão. */
+export function criarResumoItem({ linha }) {
+  const { codigo, contagem, deposito, rodada } = separarLinha(linha);
+  return criar(
+    'div',
+    { className: 'resumo-item' },
+    criar('strong', { textContent: nomeProduto(codigo) || 'Produto fora da lista atual' }),
+    criar('span', {}, `Código ${codigo}, ${rodada ? `Recontagem ${rodada} no ` : ''}`, depositoInteiro(deposito)),
+    criar('span', { className: 'resumo-contagem', textContent: `Contagem: ${comQuebras(contagem ?? '')}` }),
+  );
+}
+
 function desenharItem(item) {
   const { hora, deposito, codigo, contagem, rodada } = separarLinha(item.linha);
   const nome = nomeProduto(codigo);
@@ -586,8 +611,8 @@ function desenharItem(item) {
   if (item.status === 'pendente' || item.status === 'erro') {
     const lixo = criar('button', { type: 'button', className: 'btn-icone' });
     lixo.innerHTML = '<svg><use href="#i-lixo"/></svg>';
-    lixo.dataset.acao = 'remover';
-    lixo.setAttribute('aria-label', `Remover ${nome || codigo}, ${contagem}`);
+    lixo.dataset.acao = 'excluir';
+    lixo.setAttribute('aria-label', `Excluir ${nome || codigo}, ${contagem}`);
     li.append(lixo);
   } else {
     corpo.disabled = true;
@@ -621,13 +646,13 @@ export function desenharLista(itens, enviandoAgora) {
   $('btnLimparEnviados').hidden = enviandoAgora || r.enviado === 0;
 }
 
-export function ligarLista({ editar, remover, enviar, limparEnviados }) {
+export function ligarLista({ editar, excluir, enviar, limparEnviados }) {
   el.lista.addEventListener('click', (e) => {
     const botao = e.target.closest('button[data-acao]');
     if (!botao) return;
     const { id } = botao.closest('.item').dataset;
     if (botao.dataset.acao === 'editar') editar(id);
-    else remover(id);
+    else excluir(id);
   });
   $('btnEnviar').addEventListener('click', enviar);
   $('btnLimparEnviados').addEventListener('click', limparEnviados);

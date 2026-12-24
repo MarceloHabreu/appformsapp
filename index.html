@@ -16,6 +16,7 @@
     <symbol id="i-lupa" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
     <symbol id="i-atualizar" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-3.6L3.5 9.5M3.5 4v5.5H9M4 13a8 8 0 0 0 14.5 3.6l2-2.1M20.5 20v-5.5H15"/></symbol>
+    <symbol id="i-lista" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
     <symbol id="i-seta" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
     <symbol id="i-certo" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-lixo" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></symbol>
@@ -54,8 +55,9 @@
 
           <div id="alvo" class="alvo" hidden>
             <strong id="alvoNome"></strong>
+            <span id="alvoInfo"></span>
             <div>
-              <span id="alvoInfo"></span>
+              <button type="button" id="btnVerLista" class="btn-lista" aria-label="Ver lista de recontagem"><svg aria-hidden="true"><use href="#i-lista"/></svg>Ver lista</button>
               <button type="button" id="btnTrocarProduto" class="btn-texto">Trocar</button>
             </div>
           </div>

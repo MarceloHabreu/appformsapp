@@ -41,6 +41,7 @@ button:disabled { cursor: default; }
 svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 :focus-visible { outline: 3px solid var(--azul-medio); outline-offset: 2px; }
 
+.inteiro { font-weight: inherit; white-space: nowrap; }
 .so-leitor {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
   overflow: hidden; clip-path: inset(50%); border: 0; white-space: nowrap;
@@ -135,8 +136,11 @@ main { flex: 1; display: flex; min-height: 0; }
 
 .alvo { margin-bottom: 8px; padding: 10px 4px 2px 14px; border-radius: 8px; background: var(--papel); border-left: 6px solid var(--amarelo); }
 .alvo strong { display: block; padding-right: 10px; font-size: 1.15rem; line-height: 1.25; overflow-wrap: anywhere; }
-.alvo > div { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.alvo span { font-size: .92rem; line-height: 1.25; color: var(--texto-2); }
+.alvo > div { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 4px 0 4px; }
+.alvo span { display: block; margin-top: 2px; font-size: .92rem; line-height: 1.25; color: var(--texto-2); }
+.btn-lista { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 10px; border: 2px solid var(--azul); border-radius: 8px; background: none; color: var(--azul); font-weight: 700; }
+.btn-lista:active { background: #dce8f3; }
+.fila-textos .fila-rascunho { color: #7a4a00; font-weight: 600; overflow-wrap: anywhere; }
 .alvo .btn-texto { flex: none; padding: 0 10px; color: var(--azul-medio); }
 
 .fila-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
@@ -345,6 +349,10 @@ progress::-moz-progress-bar { background: var(--verde); }
 .dlg-topo .btn-icone { margin-right: -10px; }
 .dlg h2 { font-size: 1.2rem; line-height: 1.25; }
 .dlg-texto { overflow-wrap: anywhere; }
+.resumo-item { margin: 4px 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--fundo); }
+.resumo-item strong { display: block; font-size: 1.1rem; line-height: 1.25; }
+.resumo-item span { display: block; margin-top: 3px; color: var(--texto-2); }
+.resumo-item .resumo-contagem { font-size: 1.1rem; font-weight: 700; color: var(--texto); }
 .dlg-texto p + p, .dlg-texto ul { margin-top: 8px; }
 .dlg-texto li { padding-left: 12px; border-left: 3px solid var(--linha); margin-top: 4px; }
 .dlg-acoes { display: flex; gap: 8px; margin-top: 18px; }
